@@ -424,6 +424,7 @@ public class LauncherActivity extends Activity {
         label(L.t("Abertura", "Intro"));
         toggle(L.t("Pular os logos de abertura", "Skip the opening logos"), "skip_logos");
         toggle(L.t("Pular o filme de abertura e a tela de título", "Skip the intro movie and the title screen"), "skip_film");
+        toggle(L.t("Ao pular, continuar do último save", "When skipping, continue from the last save"), "skip_continue");
     }
 
     private void pageControls() {
@@ -467,6 +468,7 @@ public class LauncherActivity extends Activity {
     private void pageAdvanced() {
         heading(L.t("Avançado", "Advanced"));
         text(L.t("Variáveis do motor (cvars NOME=valor, separadas por espaço)", "Engine variables (cvars NAME=value, space separated)"), "engine_cvars", true);
+        toggle(L.t("Perfil de pouca memória (aparelhos de 12 GB)", "Low-memory profile (12 GB devices)"), "lowmem_profile");
         text(L.t("Variáveis de ambiente extras (NOME=valor)", "Extra environment variables (NAME=value)"), "extra_env", true);
         choice(L.t("Leituras da GPU", "GPU readbacks"), Settings.READBACKS, settings.str("readbacks"), v -> settings.put("readbacks", v));
         label(L.t("Desempenho", "Performance"));

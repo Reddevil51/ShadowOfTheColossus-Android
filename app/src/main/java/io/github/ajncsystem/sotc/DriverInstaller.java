@@ -30,7 +30,8 @@ import java.util.zip.ZipInputStream;
  * The chosen package is extracted into app-private storage, where the linker may dlopen it.
  */
 final class DriverInstaller {
-    static final String DEFAULT_PACKAGE = "Turnip_R3_barycentric_SotC.zip";
+    // rp6: the SotC Turnip R3 rebuilt without tu-vauzi-mutable-ubwc (red/blue swapped on the Adreno 740).
+    static final String DEFAULT_PACKAGE = "Turnip_R3_SotC_A740.zip";
 
     static final class Driver {
         final String name;

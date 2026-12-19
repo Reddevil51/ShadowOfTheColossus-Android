@@ -17,7 +17,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
-        android:label="Shadow of the Colossus"
+        android:label="SotC RP6"
         android:icon="@mipmap/ic_launcher"
         android:appCategory="game"
         android:isGame="true"
@@ -31,7 +31,7 @@
             android:name=".LauncherActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:label="Shadow of the Colossus"
+            android:label="SotC RP6"
             android:screenOrientation="sensorLandscape"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation">
@@ -47,7 +47,7 @@
             android:name=".SotcActivity"
             android:exported="false"
             android:process=":game"
-            android:label="Shadow of the Colossus"
+            android:label="SotC RP6"
             android:launchMode="singleInstance"
             android:screenOrientation="sensorLandscape"
             android:resizeableActivity="false"

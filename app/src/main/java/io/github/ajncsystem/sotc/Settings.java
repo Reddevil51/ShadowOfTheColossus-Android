@@ -100,6 +100,11 @@ final class Settings {
         DEFAULTS.put("shadow_reuse", false);  // the far shadows reused (the in-game menu's choice)
         DEFAULTS.put("skip_logos", false);
         DEFAULTS.put("skip_film", false);
+        // rp6: with skip_film, hold Cross at boot so the game walks the title menu to Continue
+        // (loads the last save) instead of starting a new game.
+        DEFAULTS.put("skip_continue", true);
+        // rp6: memory profile for 12 GB devices with little room (Retroid Pocket 6, 18/12).
+        DEFAULTS.put("lowmem_profile", true);
         for (String[] e : EFFECTS) DEFAULTS.put(e[0], true);
         for (String[] e : PERF_EFFECTS) DEFAULTS.put(e[0], false);
         DEFAULTS.put("render_res", "1280x720");
@@ -283,7 +288,10 @@ final class Settings {
         for (String[] e : EFFECTS) if (!bool(e[0])) cvars.append(e[2]).append(' ');
         if (bool("perf_culling")) cvars.append("doIndexBufferCulling=0 doSunShadowIndexBufferCulling=0 ");
         if (bool("skip_logos")) cvars.append("skipSplash=1 ");
-        if (bool("skip_film")) cvars.append("nointro ");
+        if (bool("skip_film")) {
+            cvars.append("nointro ");
+            if (bool("skip_continue")) env.put("SOTC_BOOT_CONTINUE", "1");
+        }
         // Grass: shadow cascades and fade are engine cvars read at start (as on SotC-PC).
         String grassShadows = str("grass_shadows");
         if (grassShadows.equals("3") || grassShadows.equals("4")) {
@@ -428,6 +436,23 @@ final class Settings {
         // driver with VK_EXT_external_memory_host (the bundled patched Turnip); elsewhere the
         // import simply stays off. extra_env overrides this.
         env.put("SOTC_PC_MEMORY", "1");
+
+        // rp6: low-memory profile (Retroid Pocket 6, 12 GB, Adreno 740; 18/12). Android keeps
+        // ~4 GB, so area loads (a 1-2 s spike of arenas and game memory) found too little room:
+        // headroom 2 GB, 2 pipeline workers (smaller compile spikes), arenas under 50% full
+        // compacted, GPU cap 3.2 GB, 512 KiB arena pages (~70% full vs ~55-60% at 1 MiB), and
+        // the game's idle memory paged out to swap under 2.5 GB free (needs swap: 4 GB of
+        // "virtual RAM" on the RP6). Measured: 30 min, colossi 1-2, no memory kill.
+        // Off in Advanced; extra_env overrides each value.
+        if (bool("lowmem_profile")) {
+            env.put("SOTC_EVICT_FREE_MB", "2048");
+            env.put("SOTC_PIPELINE_WORKERS", "2");
+            env.put("SOTC_ARENA_COMPACT_PCT", "50");
+            env.put("SOTC_GPU_HARD_CAP_MB", "3200");
+            env.put("BB_NONSPARSE_ARENA_KB", "512");
+            env.put("SOTC_GUEST_COLD_MB", "2500");
+            env.put("SOTC_GUEST_COLD_MODE", "pageout");
+        }
 
         for (String item : str("extra_env").split("\\s+")) {
             item = item.trim();

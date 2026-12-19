@@ -594,6 +594,38 @@ static void touch_ids(PadData *d) {
     else if (!since) since=d->timestamp;
     d->touch_held_time=d->touch_count ? (uint32_t)(d->timestamp-since) : 0;
 }
+/* rp6: SOTC_BOOT_CONTINUE=1 (launcher: "Skip the intro movie and the title screen" with "continue
+ * from the last save"). The engine's +nointro starts a new game unless a button is held at boot;
+ * with Cross held it skips the films and walks the title menu to Continue, which loads the last
+ * save (SotC-PC docs/sotc/BOSS-RUNS.md). Cross is held from the first read until the game logs
+ * "st_gameflow() starting game" (runtime_file.c calls runtime_pad_boot_release), so nothing after
+ * that, cutscenes included, sees the press. Released after 90 s anyway. */
+static int boot_hold=-1;            /* -1 not read yet, 1 holding, 0 released */
+static uint64_t boot_hold_until;
+void runtime_pad_boot_release(void) {
+    if (__atomic_exchange_n(&boot_hold,0,__ATOMIC_ACQ_REL)==1)
+        printf("Runtime: boot Continue: Cross released, the game is loading the save\n");
+}
+static void boot_continue(PadData *d) {
+    int state=__atomic_load_n(&boot_hold,__ATOMIC_ACQUIRE);
+    if (state<0) {
+        const char *v=getenv("SOTC_BOOT_CONTINUE");
+        const int want=v && v[0]=='1';
+        int expected=-1;
+        if (__atomic_compare_exchange_n(&boot_hold,&expected,want,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) {
+            boot_hold_until=d->timestamp+90000000ull;
+            if (want) printf("Runtime: boot Continue: holding Cross until the save loads\n");
+        }
+        state=__atomic_load_n(&boot_hold,__ATOMIC_ACQUIRE);
+    }
+    if (state!=1) return;
+    if (d->timestamp>boot_hold_until) {
+        if (__atomic_exchange_n(&boot_hold,0,__ATOMIC_ACQ_REL)==1)
+            printf("Runtime: boot Continue: no save load after 90 s, Cross released\n");
+        return;
+    }
+    d->buttons|=BTN_CROSS;
+}
 static void sample(PadData *d) {
     /* sotc: the scripted pad file is read first, so its l3/r3 reaches the drawer combo check
        (in sample_host) even while the drawer is open. */
@@ -603,6 +635,7 @@ static void sample(PadData *d) {
     record_sample(d);
     replay_sample(d);
     d->buttons|=injected.buttons;
+    boot_continue(d);
     {   /* sotc: the on-screen touch controls (bbport_overlay). */
         uint32_t tb=0; int ts[4];
         if (bbgpu_touch_pad(&tb,ts)) {

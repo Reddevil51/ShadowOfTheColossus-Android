@@ -27,11 +27,12 @@ android {
     ndkVersion '28.2.13676358'
 
     defaultConfig {
-        applicationId 'io.github.ajncsystem.sotc'
+        // rp6: its own app id, so it installs next to the official app (own data and saves).
+        applicationId 'io.github.ajncsystem.sotc.rp6'
         minSdk 31
         targetSdk 36
         versionCode 91
-        versionName '0.79.1'
+        versionName '0.79.1-rp6'
 
         ndk {
             abiFilters 'arm64-v8a'

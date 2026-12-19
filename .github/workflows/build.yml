@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, rp6]
   pull_request:
   workflow_dispatch:
 
@@ -111,7 +111,8 @@ jobs:
   firebase-testlab:
     name: Firebase Test Lab (Pixel 9 / Galaxy S24)
     needs: apk
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    # rp6: only on the upstream repository (needs its Google Cloud secrets).
+    if: github.repository == 'AjncSystem/ShadowOfTheColossus-Android' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
