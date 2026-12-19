@@ -100,7 +100,7 @@ final class Settings {
         DEFAULTS.put("shadow_reuse", false);  // the far shadows reused (the in-game menu's choice)
         DEFAULTS.put("skip_logos", false);
         DEFAULTS.put("skip_film", false);
-        // rp6: with skip_film, hold Cross at boot so the game walks the title menu to Continue
+        // rp6: with skip_film, press Cross through the film and the title menu to Continue
         // (loads the last save) instead of starting a new game.
         DEFAULTS.put("skip_continue", true);
         // rp6: memory profile for 12 GB devices with little room (Retroid Pocket 6, 18/12).
@@ -289,8 +289,10 @@ final class Settings {
         if (bool("perf_culling")) cvars.append("doIndexBufferCulling=0 doSunShadowIndexBufferCulling=0 ");
         if (bool("skip_logos")) cvars.append("skipSplash=1 ");
         if (bool("skip_film")) {
-            cvars.append("nointro ");
+            // rp6: +nointro skips the save system (nothing is loaded or saved). With skip_continue
+            // the runtime presses Cross through the film and the menu instead (runtime_pad.c).
             if (bool("skip_continue")) env.put("SOTC_BOOT_CONTINUE", "1");
+            else cvars.append("nointro ");
         }
         // Grass: shadow cascades and fade are engine cvars read at start (as on SotC-PC).
         String grassShadows = str("grass_shadows");

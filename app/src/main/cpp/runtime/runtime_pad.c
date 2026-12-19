@@ -595,16 +595,23 @@ static void touch_ids(PadData *d) {
     d->touch_held_time=d->touch_count ? (uint32_t)(d->timestamp-since) : 0;
 }
 /* rp6: SOTC_BOOT_CONTINUE=1 (launcher: "Skip the intro movie and the title screen" with "continue
- * from the last save"). The engine's +nointro starts a new game unless a button is held at boot;
- * with Cross held it skips the films and walks the title menu to Continue, which loads the last
- * save (SotC-PC docs/sotc/BOSS-RUNS.md). Cross is held from the first read until the game logs
- * "st_gameflow() starting game" (runtime_file.c calls runtime_pad_boot_release), so nothing after
- * that, cutscenes included, sees the press. Released after 90 s anyway. */
-static int boot_hold=-1;            /* -1 not read yet, 1 holding, 0 released */
-static uint64_t boot_hold_until;
+ * from the last save"). The engine's +nointro (also switched on by the engine when a button is
+ * held at the first frame) skips the save system: no save is mounted, loaded or written (rp6
+ * logs, 18/12). So the launcher no longer passes +nointro here, and this goes through the normal
+ * boot like SotC-PC tools/sotc_play_real_save.py: no input for the first 5 s, then Cross held
+ * 2.5 s and released 0.5 s, again and again (skips the film, passes the title screen, picks
+ * Continue, which is selected when there is a save) until the game logs "st_gameflow() starting
+ * game" (runtime_file.c calls runtime_pad_boot_release). Nothing after that, cutscenes included,
+ * sees the press. Gives up after 150 s. */
+#define BOOT_WAIT_US  5000000ull
+#define BOOT_HOLD_US  2500000ull
+#define BOOT_CYCLE_US 3000000ull
+#define BOOT_LIMIT_US 150000000ull
+static int boot_hold=-1;            /* -1 not read yet, 1 pressing, 0 done */
+static uint64_t boot_start, boot_until;
 void runtime_pad_boot_release(void) {
     if (__atomic_exchange_n(&boot_hold,0,__ATOMIC_ACQ_REL)==1)
-        printf("Runtime: boot Continue: Cross released, the game is loading the save\n");
+        printf("Runtime: boot Continue: the game is loading a save, presses stopped\n");
 }
 static void boot_continue(PadData *d) {
     int state=__atomic_load_n(&boot_hold,__ATOMIC_ACQUIRE);
@@ -613,18 +620,19 @@ static void boot_continue(PadData *d) {
         const int want=v && v[0]=='1';
         int expected=-1;
         if (__atomic_compare_exchange_n(&boot_hold,&expected,want,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) {
-            boot_hold_until=d->timestamp+90000000ull;
-            if (want) printf("Runtime: boot Continue: holding Cross until the save loads\n");
+            boot_start=d->timestamp+BOOT_WAIT_US;
+            boot_until=d->timestamp+BOOT_LIMIT_US;
+            if (want) printf("Runtime: boot Continue: pressing Cross through the film and the menu from 5 s\n");
         }
         state=__atomic_load_n(&boot_hold,__ATOMIC_ACQUIRE);
     }
-    if (state!=1) return;
-    if (d->timestamp>boot_hold_until) {
+    if (state!=1 || d->timestamp<boot_start) return;
+    if (d->timestamp>boot_until) {
         if (__atomic_exchange_n(&boot_hold,0,__ATOMIC_ACQ_REL)==1)
-            printf("Runtime: boot Continue: no save load after 90 s, Cross released\n");
+            printf("Runtime: boot Continue: no save load after 150 s, presses stopped\n");
         return;
     }
-    d->buttons|=BTN_CROSS;
+    if ((d->timestamp-boot_start)%BOOT_CYCLE_US<BOOT_HOLD_US) d->buttons|=BTN_CROSS;
 }
 static void sample(PadData *d) {
     /* sotc: the scripted pad file is read first, so its l3/r3 reaches the drawer combo check

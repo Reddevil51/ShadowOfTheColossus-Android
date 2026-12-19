@@ -424,7 +424,7 @@ public class LauncherActivity extends Activity {
         label(L.t("Abertura", "Intro"));
         toggle(L.t("Pular os logos de abertura", "Skip the opening logos"), "skip_logos");
         toggle(L.t("Pular o filme de abertura e a tela de título", "Skip the intro movie and the title screen"), "skip_film");
-        toggle(L.t("Ao pular, continuar do último save", "When skipping, continue from the last save"), "skip_continue");
+        toggle(L.t("Ao pular, continuar do último save (desligado: jogo novo, sem salvar)", "When skipping, continue from the last save (off: new game, no saving)"), "skip_continue");
     }
 
     private void pageControls() {
