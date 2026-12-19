@@ -101,11 +101,19 @@ jobs:
       - name: Build the APK
         run: ./gradlew assembleDebug --console=plain
 
+      # rp6: every beta build is named by its version (app/build.gradle versionName).
+      - name: Name the APK by version
+        id: ver
+        run: |
+          v=$(sed -n "s/^ *versionName '\(.*\)'.*/\1/p" app/build.gradle | head -1)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          mkdir -p out && cp app/build/outputs/apk/debug/*.apk "out/SotC-RP6-$v.apk"
+
       - name: Upload the APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: SotC-RP6-${{ steps.ver.outputs.version }}
+          path: out/*.apk
           if-no-files-found: error
 
   firebase-testlab:
@@ -119,7 +127,8 @@ jobs:
       - name: Download the APK
         uses: actions/download-artifact@v4
         with:
-          name: app-debug
+          pattern: SotC-RP6-*
+          merge-multiple: true
           path: apk
 
       - name: Authenticate to Google Cloud
