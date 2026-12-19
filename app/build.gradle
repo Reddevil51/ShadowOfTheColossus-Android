@@ -75,6 +75,15 @@ android {
     }
 
     signingConfigs {
+        // rp6: a fixed debug key in the repository (not a secret: a debug key), so every build of
+        // this fork, from GitHub Actions or a local machine, signs the same way and installs as an
+        // update over the previous one. Without it each GitHub runner signs with a new key.
+        debug {
+            storeFile rootProject.file('tools/rp6-debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
         if (hasReleaseKeystore) {
             release {
                 storeFile rootProject.file(keystoreStoreFile)

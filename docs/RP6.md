@@ -14,6 +14,7 @@ Changes on top of upstream v0.79.1, for the Retroid Pocket 6 (Snapdragon 8 Gen 2
 | In-app updates look at this fork's releases | `Updater.java` | - |
 | GitHub build also runs on `rp6`; the Firebase step only on upstream | `.github/workflows/build.yml` | - |
 | WSL build script | `tools/build_rp6_wsl.sh` | - |
+| Fixed debug signing key `tools/rp6-debug.keystore`: builds from GitHub and from a local machine update each other in place | `app/build.gradle` | - |
 
 ## Low-memory profile
 
