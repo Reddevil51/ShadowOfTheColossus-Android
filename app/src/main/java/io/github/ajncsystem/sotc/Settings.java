@@ -447,6 +447,7 @@ final class Settings {
             env.put("BB_NONSPARSE_ARENA_KB", "512");
             env.put("SOTC_GUEST_COLD_MB", "2500");
             env.put("SOTC_GUEST_COLD_MODE", "pageout");
+            env.put("SOTC_LOAD_PAGEOUT_S", "20"); // rp6: swap out at each load start, then every 2 s
         }
 
         for (String item : str("extra_env").split("\\s+")) {

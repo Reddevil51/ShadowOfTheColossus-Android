@@ -485,15 +485,18 @@ static int64_t do_pread(int fd,void *buffer,uint64_t size,int64_t offset) {
  * the texture cache then drops its unused images (bbgpu_request_texture_flush, sotc_stats.h:
  * stale images over reused texture memory, green blocks). SOTC_LOAD_FLUSH=0 turns it off. */
 void bbgpu_request_texture_flush(void) __attribute__((weak));
+void runtime_memory_load_started(void) __attribute__((weak)); /* rp6: runtime_memory.c, SOTC_LOAD_PAGEOUT_S */
 static void note_game_load(const void *buffer,uint64_t size) {
     static int on=-1;
     if (on<0) { const char *v=getenv("SOTC_LOAD_FLUSH"); on=!v || v[0]!='0'; }
     static const char key[]="st_gameflow() starting game";
     const uint64_t n=sizeof(key)-1;
-    if (!on || !bbgpu_request_texture_flush || size<n) return;
+    if (size<n) return;
     const char *b=buffer;
     for (uint64_t i=0;i+n<=size;++i) {
         if (b[i]=='s' && !memcmp(b+i,key,n)) {
+            if (runtime_memory_load_started) runtime_memory_load_started();
+            if (!on || !bbgpu_request_texture_flush) return;
             sotc_event("GAME",SOTC_T("Carregando um save ou uma área nova (texturas sem uso descartadas)",
                                      "Loading a save or a new area (unused textures dropped)"));
             bbgpu_request_texture_flush();

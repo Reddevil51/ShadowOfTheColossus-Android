@@ -11,6 +11,7 @@ Changes on top of upstream v0.79.1, for the Retroid Pocket 6 (Snapdragon 8 Gen 2
 | Bundled driver `Turnip_R3_SotC_A740.zip` as the default: the SotC Turnip R3 rebuilt without StevenMXZ's `tu-vauzi-mutable-ubwc.patch` (that patch swaps red and blue on the Adreno 740) | `drivers/`, `DriverInstaller.java` | Video driver page |
 | Low-memory profile, on by default (values below) | `Settings.java` | Advanced → "Low-memory profile (12 GB devices)"; `extra_env` overrides each value |
 | Intro skip relabeled: "Skip the intro movie and the title screen" uses the engine's `+nointro`, which also skips the save system (no save loaded or written in any skip-intro run, 18/12). An automatic Cross press through the menus worked but was dropped (slow, unpleasant boot) | `Settings.java`, `LauncherActivity.java` | label only |
+| Swap-out at each load start (`SOTC_LOAD_PAGEOUT_S=20`, in the low-memory profile): when the game logs `st_gameflow() starting game` (title → game, and every area load), one MADV_PAGEOUT pass over the game memory runs at once, then the free-memory check may act every 2 s (not 10 s) for 20 s. Log: `SOTC GUEST COLD: pageout at load start / during load with X MiB free, Y MiB after`. Only the game's own RAM can go to swap; GPU memory cannot | `runtime_memory.c`, `runtime_file.c`, `Settings.java` | `SOTC_LOAD_PAGEOUT_S=0` |
 | In-app updates look at this fork's releases | `Updater.java` | - |
 | GitHub build also runs on `rp6`; the Firebase step only on upstream | `.github/workflows/build.yml` | - |
 | WSL build script | `tools/build_rp6_wsl.sh` | - |
