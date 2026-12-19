@@ -423,8 +423,7 @@ public class LauncherActivity extends Activity {
         for (String[] e : Settings.PERF_EFFECTS) toggle(L.tr(e[1]) + L.t(" (pesa no FPS)", " (costs FPS)"), e[0]);
         label(L.t("Abertura", "Intro"));
         toggle(L.t("Pular os logos de abertura", "Skip the opening logos"), "skip_logos");
-        toggle(L.t("Pular o filme de abertura e a tela de título", "Skip the intro movie and the title screen"), "skip_film");
-        toggle(L.t("Ao pular, continuar do último save (desligado: jogo novo, sem salvar)", "When skipping, continue from the last save (off: new game, no saving)"), "skip_continue");
+        toggle(L.t("Pular o filme e a tela de título (jogo novo, sem salvar)", "Skip the intro movie and the title screen (new game, no saving)"), "skip_film");
     }
 
     private void pageControls() {
