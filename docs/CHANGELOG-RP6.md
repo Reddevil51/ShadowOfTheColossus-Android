@@ -2,7 +2,7 @@
 
 Every update to the `rp6` branch that changes the app gets the next beta number:
 `versionName` `0.79.1-rp6.N` and `versionCode` `9100 + N` in `app/build.gradle`, an entry here, and
-a git tag `v0.79.1-rp6.N`. The GitHub Actions artifact and the APK inside it are named
+a git tag `v0.79.1-rp6.N` (pushed from the PC: tags cannot be pushed from Claude's workspace). The GitHub Actions artifact and the APK inside it are named
 `SotC-RP6-0.79.1-rp6.N`. The version shows in the launcher, so a log or a screenshot says which
 build it came from.
 
