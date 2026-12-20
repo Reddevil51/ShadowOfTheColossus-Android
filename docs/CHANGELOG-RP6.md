@@ -23,7 +23,7 @@ branch `rp6`. Upstream base: `682117c`.
 | Updater points at this fork | Beta 1 | — | `fc70fef` (Updater.java) |
 | Intro-skip label "new game, no saving" | Beta 1 | — (label only) | `0b0b1b4` |
 | Numbered versions | Beta 1 | — | `7bf7857`, `62f788b` |
-| Textures freed over the GPU cap | Beta 3 | `SOTC_TEX_CAP=0` | Beta 3 commit |
+| Textures freed over the GPU cap | Beta 3 | `SOTC_TEX_CAP=0` | `ca6d57a` |
 
 Low-memory profile values: `SOTC_EVICT_FREE_MB=2048`, `SOTC_PIPELINE_WORKERS=2`,
 `SOTC_ARENA_COMPACT_PCT=50`, `SOTC_GPU_HARD_CAP_MB=3200`, `BB_NONSPARSE_ARENA_KB=512`,
@@ -31,7 +31,7 @@ Low-memory profile values: `SOTC_EVICT_FREE_MB=2048`, `SOTC_PIPELINE_WORKERS=2`,
 
 ## Beta 3 — 0.79.1-rp6.3 (20/12/2026) — in testing
 
-Built from the Beta 3 commit (see `git log`; filled in after the build).
+Built from `ca6d57a`.
 
 **Added: textures freed when GPU memory is over the cap (`SOTC_TEX_CAP=1`, low-memory profile).**
 - Why: GPU memory can't be swapped or reclaimed by Android. The profile's cap
