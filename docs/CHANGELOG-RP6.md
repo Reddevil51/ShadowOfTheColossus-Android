@@ -30,12 +30,12 @@ Low-memory profile values: `SOTC_EVICT_FREE_MB=2048`, `SOTC_PIPELINE_WORKERS=2`,
 
 ## Beta 2 — 0.79.1-rp6.2 (20/12/2026)
 
-Built from the commit "rp6: beta 2: remove the load-start swap-out" (see `git log`).
+Built from `d5f278f`.
 
 **Removed: swap-out at each load start (`SOTC_LOAD_PAGEOUT_S`, Beta 1).**
 - Why it was added: push the game's memory to swap before each load, so the load's spike fits.
 - Measured (run 8, 23 min, colossi 1–2, killed at a load): 145 swap-out passes (32 in the log).
-  The first freed 187 MiB; after that each freed between −61 and +35 MiB (15 on average), for
+  The first freed 187 MiB; after that each freed between −61 and +146 MiB (10 on average), for
   230–880 ms of CPU each. The crash screen showed `swap 0.00 GB` for the
   game and `swap free 4.22 GB`: the game never used swap. The run 9 load was also killed.
 - Why it can't work: the game's memory is shared with the GPU (`SOTC_PC_MEMORY=1`, the driver's
