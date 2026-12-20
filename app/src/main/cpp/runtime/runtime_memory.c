@@ -716,30 +716,6 @@ static int pool(void) {
  * the swap could not keep up: free memory hit 0 and the low memory killer closed the game (01/12).
  * Nothing is lost: a page the game touches again comes back. SOTC_GUEST_COLD_MODE=pageout swaps
  * them out at once (MADV_PAGEOUT) instead. Checked every 500 ms, acted on at most every 10 s, in 64 MiB pieces. */
-/* rp6: SOTC_LOAD_PAGEOUT_S (0 = off): when the game starts a load (save or area, the
- * "st_gameflow() starting game" line, runtime_file.c), one pass runs at once, before the load
- * fills memory, whatever the free memory; then for that many seconds the free-memory check above
- * may act every 2 s instead of every 10 s. Area loads grow the game ~2 GB in ~14 s, faster than
- * one pass per 10 s can follow (rp6 low-memory kills at loads, 18/12). */
-static volatile uint64_t load_until_ns;
-static volatile int load_pass;
-static uint64_t mono_ns(void) {
-    struct timespec now; clock_gettime(CLOCK_MONOTONIC,&now);
-    return (uint64_t)now.tv_sec*1000000000ull+(uint64_t)now.tv_nsec;
-}
-static unsigned long long mem_avail_kb(void) {
-    FILE *f=fopen("/proc/meminfo","r");
-    unsigned long long avail_kb=0; char line[128];
-    if (f) { while (fgets(line,sizeof line,f)) if (sscanf(line,"MemAvailable: %llu kB",&avail_kb)==1) break; fclose(f); }
-    return avail_kb;
-}
-void runtime_memory_load_started(void) {
-    static int window_s=-1;
-    if (window_s<0) { const char *v=getenv("SOTC_LOAD_PAGEOUT_S"); window_s=v ? atoi(v) : 0; }
-    if (window_s<=0) return;
-    load_until_ns=mono_ns()+(uint64_t)window_s*1000000000ull;
-    __atomic_store_n(&load_pass,1,__ATOMIC_RELEASE);
-}
 static void *guest_cold_thread(void *arg) {
     (void)arg;
     const char *v=getenv("SOTC_GUEST_COLD_MB"), *m=getenv("SOTC_GUEST_COLD_MODE");
@@ -748,15 +724,14 @@ static void *guest_cold_thread(void *arg) {
     if (!threshold) return NULL;
     uint64_t last_ns=0; unsigned long count=0;
     for (;;) {
-        struct timespec t={0,250000000}; nanosleep(&t,NULL);
-        const int forced=__atomic_exchange_n(&load_pass,0,__ATOMIC_ACQ_REL);
-        const unsigned long long avail_kb=mem_avail_kb();
-        const uint64_t ns=mono_ns();
-        const int loading=ns<load_until_ns;
-        if (!forced) {
-            if (!avail_kb || (uint64_t)avail_kb*1024>=threshold) continue;
-            if (last_ns && ns-last_ns<(loading ? 2000000000ull : 10000000000ull)) continue;
-        }
+        struct timespec t={0,500000000}; nanosleep(&t,NULL);
+        FILE *f=fopen("/proc/meminfo","r");
+        unsigned long long avail_kb=0; char line[128];
+        if (f) { while (fgets(line,sizeof line,f)) if (sscanf(line,"MemAvailable: %llu kB",&avail_kb)==1) break; fclose(f); }
+        if (!avail_kb || (uint64_t)avail_kb*1024>=threshold) continue;
+        struct timespec now; clock_gettime(CLOCK_MONOTONIC,&now);
+        const uint64_t ns=(uint64_t)now.tv_sec*1000000000ull+(uint64_t)now.tv_nsec;
+        if (last_ns && ns-last_ns<10000000000ull) continue;
         last_ns=ns;
         /* In 64 MiB pieces with a pause between them: one call over the whole 4+ GiB took
          * 80-120 ms and the game stuttered every 2 s while it ran (user, 01/12). */
@@ -767,12 +742,11 @@ static void *guest_cold_thread(void *arg) {
             r|=madvise(backing_base+off,len,advice);
             struct timespec gap={0,2000000}; nanosleep(&gap,NULL);
         }
-        const uint64_t took=(mono_ns()-ns)/1000000ull;
-        ++count;
-        if (forced || loading || count<=8 || (count&63)==0)
-            fprintf(stderr,"SOTC GUEST COLD: %s%s with %llu MiB free, %llu MiB after (%lu times, %llu ms, result %d)\n",
-                    advice==21?"pageout":"cold",forced ? " at load start" : loading ? " during load" : "",
-                    avail_kb>>10,mem_avail_kb()>>10,count,(unsigned long long)took,r);
+        struct timespec end; clock_gettime(CLOCK_MONOTONIC,&end);
+        const uint64_t took=((uint64_t)end.tv_sec*1000000000ull+(uint64_t)end.tv_nsec-ns)/1000000ull;
+        if (++count<=8 || (count&63)==0)
+            fprintf(stderr,"SOTC GUEST COLD: %s with %llu MiB free (%lu times, %llu ms, result %d)\n",
+                    advice==21?"pageout":"cold",avail_kb>>10,count,(unsigned long long)took,r);
     }
     return NULL;
 }
