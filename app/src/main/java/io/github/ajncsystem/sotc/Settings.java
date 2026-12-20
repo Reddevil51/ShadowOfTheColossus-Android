@@ -447,6 +447,7 @@ final class Settings {
             env.put("BB_NONSPARSE_ARENA_KB", "512");
             env.put("SOTC_GUEST_COLD_MB", "2500");
             env.put("SOTC_GUEST_COLD_MODE", "pageout");
+            env.put("SOTC_TEX_CAP", "1"); // rp6 beta 3: textures also freed over the GPU cap
         }
 
         for (String item : str("extra_env").split("\\s+")) {

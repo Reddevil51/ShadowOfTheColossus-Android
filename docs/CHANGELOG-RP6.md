@@ -23,10 +23,31 @@ branch `rp6`. Upstream base: `682117c`.
 | Updater points at this fork | Beta 1 | — | `fc70fef` (Updater.java) |
 | Intro-skip label "new game, no saving" | Beta 1 | — (label only) | `0b0b1b4` |
 | Numbered versions | Beta 1 | — | `7bf7857`, `62f788b` |
+| Textures freed over the GPU cap | Beta 3 | `SOTC_TEX_CAP=0` | Beta 3 commit |
 
 Low-memory profile values: `SOTC_EVICT_FREE_MB=2048`, `SOTC_PIPELINE_WORKERS=2`,
 `SOTC_ARENA_COMPACT_PCT=50`, `SOTC_GPU_HARD_CAP_MB=3200`, `BB_NONSPARSE_ARENA_KB=512`,
-`SOTC_GUEST_COLD_MB=2500`, `SOTC_GUEST_COLD_MODE=pageout`. Any one can be overridden in extra env.
+`SOTC_GUEST_COLD_MB=2500`, `SOTC_GUEST_COLD_MODE=pageout`, and from Beta 3 `SOTC_TEX_CAP=1`. Any one can be overridden in extra env.
+
+## Beta 3 — 0.79.1-rp6.3 (20/12/2026) — in testing
+
+Built from the Beta 3 commit (see `git log`; filled in after the build).
+
+**Added: textures freed when GPU memory is over the cap (`SOTC_TEX_CAP=1`, low-memory profile).**
+- Why: GPU memory can't be swapped or reclaimed by Android. The profile's cap
+  (`SOTC_GPU_HARD_CAP_MB=3200`) only freed buffer arenas, so it never held: run 8 reached
+  4271 MiB (arenas ~1.9 GB, the rest mostly textures) before the low-memory kill at a load.
+- What: while the process's GPU memory (kgsl) is over the cap, the texture collector frees cached
+  textures not used for 120 collector ticks, up to 40 a pass. Only textures that can be uploaded
+  again from the game's memory; no readbacks, so no stalls. Same code path the port already uses
+  when the phone has under 1 GB free (`SOTC_TEX_FREE_MB`), just triggered by the cap too.
+- Possible cost: a texture freed and needed again is re-uploaded (a short hitch, or a blurry
+  texture for a moment).
+- Tuning: `SOTC_TEX_CAP_TICKS` (default 120; lower frees sooner), `SOTC_TEX_CAP_PER_PASS`
+  (default 40).
+- Log: `SOTC TEX CAP: collecting / still over / back under, GPU X MiB, textures Y MiB, N images
+  (Z MiB) freed`.
+- Measured: not yet.
 
 ## Beta 2 — 0.79.1-rp6.2 (20/12/2026)
 

@@ -6,6 +6,10 @@
 #include <cstring>
 #include <cstdio>
 #include <unordered_set>
+#ifdef __ANDROID__
+#include <string>
+#include <unistd.h>
+#endif
 #include <stb_image.h>
 #include "common/path_util.h"
 #ifdef _WIN32
@@ -2084,6 +2088,75 @@ static bool SotcTexDeviceLow() {
 #endif
 }
 
+// rp6: SOTC_TEX_CAP=1 (the rp6 low-memory profile; default off): textures also go when all the
+// GPU memory of the process (kgsl "kernel", which Android can neither swap nor reclaim) is past
+// SOTC_GPU_HARD_CAP_MB. That cap only evicted buffer arenas, so it never held: run 8 (rp6, 20/12)
+// reached 4271 MiB against 3200 (arenas ~1.9 GB, the rest mostly images) and the low memory
+// killer closed the game at a load. Over the cap the collector runs as under SotcTexDeviceLow:
+// cached textures idle for SOTC_TEX_CAP_TICKS (default 120) collector ticks go, up to
+// SOTC_TEX_CAP_PER_PASS (default 40) a pass, without readbacks (only images that can be uploaded
+// again from the game's memory), and the stash is cleared. Read at most every 250 ms.
+static u64 g_tex_cap_freed_bytes = 0;  // freed while over the cap (GC thread only)
+static u64 g_tex_cap_freed_images = 0;
+static bool SotcTexGpuOverCap() {
+#ifdef __ANDROID__
+    static const u64 cap = [] {
+        const char* on = std::getenv("SOTC_TEX_CAP");
+        const char* v = std::getenv("SOTC_GPU_HARD_CAP_MB");
+        if (!on || on[0] != '1' || !v) {
+            return u64{0};
+        }
+        return static_cast<u64>(std::strtoull(v, nullptr, 10)) << 20;
+    }();
+    if (cap == 0) {
+        return false;
+    }
+    static const std::string path =
+        "/sys/class/kgsl/kgsl/proc/" + std::to_string(getpid()) + "/kernel";
+    static auto last = std::chrono::steady_clock::time_point{};
+    static auto last_log = std::chrono::steady_clock::time_point{};
+    static bool over = false;
+    static u64 entered_freed = 0, entered_images = 0;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::milliseconds(250)) {
+        return over;
+    }
+    last = now;
+    u64 bytes = 0;
+    if (FILE* f = std::fopen(path.c_str(), "r")) {
+        unsigned long long v = 0;
+        if (std::fscanf(f, "%llu", &v) == 1) {
+            bytes = v;
+        }
+        std::fclose(f);
+    }
+    const bool was = over;
+    over = bytes > cap;
+    const u64 cached = SotcStats::cached_image_bytes.load(std::memory_order_relaxed);
+    if (over && !was) {
+        entered_freed = g_tex_cap_freed_bytes;
+        entered_images = g_tex_cap_freed_images;
+        last_log = now;
+        std::fprintf(stderr,
+                     "SOTC TEX CAP: collecting, GPU %llu MiB over the cap %llu MiB, textures %llu MiB\n",
+                     static_cast<unsigned long long>(bytes >> 20),
+                     static_cast<unsigned long long>(cap >> 20),
+                     static_cast<unsigned long long>(cached >> 20));
+    } else if (was && (!over || now - last_log >= std::chrono::seconds(10))) {
+        last_log = now;
+        std::fprintf(stderr,
+                     "SOTC TEX CAP: %s, GPU %llu MiB, textures %llu MiB, %llu images (%llu MiB) freed\n",
+                     over ? "still over" : "back under", static_cast<unsigned long long>(bytes >> 20),
+                     static_cast<unsigned long long>(cached >> 20),
+                     static_cast<unsigned long long>(g_tex_cap_freed_images - entered_images),
+                     static_cast<unsigned long long>((g_tex_cap_freed_bytes - entered_freed) >> 20));
+    }
+    return over;
+#else
+    return false;
+#endif
+}
+
 void TextureCache::GarbageCollectImages() {
     // sotc: this runs on every submit (many per frame with periodic flushes), and the usage query
     // is a kernel call (~2% of the GPU command thread): refresh it at most every 20 ms.
@@ -2129,13 +2202,22 @@ void TextureCache::GarbageCollectImages() {
         SotcStats::vma_allocation_bytes.store(vma_allocations, std::memory_order_relaxed);
     }
     SotcStats::vram_used.store(total_used_memory, std::memory_order_relaxed);
-    const bool device_low = SotcTexDeviceLow();
+    const bool gpu_cap = SotcTexGpuOverCap(); // rp6: SOTC_TEX_CAP
+    const bool device_low = SotcTexDeviceLow() || gpu_cap;
     if (total_used_memory < trigger_gc_memory && !device_low) {
         return;
     }
     static const u64 device_low_ticks = [] {
         const char* v = std::getenv("SOTC_TEX_FREE_TICKS");
         return v ? std::strtoull(v, nullptr, 10) : 240ull;
+    }();
+    static const u64 cap_ticks = [] {
+        const char* v = std::getenv("SOTC_TEX_CAP_TICKS");
+        return v ? std::strtoull(v, nullptr, 10) : 120ull;
+    }();
+    static const size_t cap_per_pass = [] {
+        const char* v = std::getenv("SOTC_TEX_CAP_PER_PASS");
+        return v ? static_cast<size_t>(std::strtoull(v, nullptr, 10)) : size_t{40};
     }();
     std::scoped_lock lock{mutex};
     bool pressured = false;
@@ -2154,8 +2236,8 @@ void TextureCache::GarbageCollectImages() {
         if (device_low && !pressured) {
             // Device memory short, GPU budget fine: old images only, no readbacks.
             ClearImageStash();
-            ticks_to_destroy = device_low_ticks;
-            num_deletions = 20;
+            ticks_to_destroy = gpu_cap ? std::min(cap_ticks, device_low_ticks) : device_low_ticks;
+            num_deletions = gpu_cap ? std::max<size_t>(cap_per_pass, 20) : 20;
         }
         ticks_to_destroy = std::min(ticks_to_destroy, gc_tick);
     };
@@ -2201,6 +2283,10 @@ void TextureCache::GarbageCollectImages() {
         if (download) {
             DownloadImageMemory(image_id);
             SotcStats::gc_downloads.fetch_add(1, std::memory_order_relaxed);
+        }
+        if (gpu_cap) {
+            g_tex_cap_freed_bytes += Common::AlignUp(image.info.guest_size, 1024);
+            ++g_tex_cap_freed_images;
         }
         FreeImage(image_id);
         SotcStats::gc_freed.fetch_add(1, std::memory_order_relaxed);
