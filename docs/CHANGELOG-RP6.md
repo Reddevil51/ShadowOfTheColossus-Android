@@ -24,7 +24,7 @@ branch `rp6`. Upstream base: `682117c`.
 | Intro-skip label "new game, no saving" | Beta 1 | — (label only) | `0b0b1b4` |
 | Numbered versions | Beta 1 | — | `7bf7857`, `62f788b` |
 | Textures freed over the GPU cap | Beta 3 | `SOTC_TEX_CAP=0` | `ca6d57a` |
-| New GPU memory paced under 900 MiB free | Beta 4 | `SOTC_ALLOC_PACE_MB=0` | Beta 4 commit |
+| New GPU memory paced under 900 MiB free | Beta 4 | `SOTC_ALLOC_PACE_MB=0` | `f73981d` |
 
 Low-memory profile values: `SOTC_EVICT_FREE_MB=2048`, `SOTC_PIPELINE_WORKERS=2`,
 `SOTC_ARENA_COMPACT_PCT=50`, `SOTC_GPU_HARD_CAP_MB=3200`, `BB_NONSPARSE_ARENA_KB=512`,
@@ -32,7 +32,7 @@ Low-memory profile values: `SOTC_EVICT_FREE_MB=2048`, `SOTC_PIPELINE_WORKERS=2`,
 
 ## Beta 4 — 0.79.1-rp6.4 (20/12/2026) — in testing
 
-Built from the Beta 4 commit (filled in after the build).
+Built from `f73981d`.
 
 **Added: new GPU memory paced while free memory is short (`SOTC_ALLOC_PACE_MB=900`).**
 - Why: Android kills the game when free memory falls under its emergency floor faster than it can
