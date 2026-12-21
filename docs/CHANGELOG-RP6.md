@@ -24,12 +24,41 @@ branch `rp6`. Upstream base: `682117c`.
 | Intro-skip label "new game, no saving" | Beta 1 | — (label only) | `0b0b1b4` |
 | Numbered versions | Beta 1 | — | `7bf7857`, `62f788b` |
 | Textures freed over the GPU cap | Beta 3 | `SOTC_TEX_CAP=0` | `ca6d57a` |
+| New GPU memory paced under 900 MiB free | Beta 4 | `SOTC_ALLOC_PACE_MB=0` | Beta 4 commit |
 
 Low-memory profile values: `SOTC_EVICT_FREE_MB=2048`, `SOTC_PIPELINE_WORKERS=2`,
 `SOTC_ARENA_COMPACT_PCT=50`, `SOTC_GPU_HARD_CAP_MB=3200`, `BB_NONSPARSE_ARENA_KB=512`,
-`SOTC_GUEST_COLD_MB=2500`, `SOTC_GUEST_COLD_MODE=pageout`, and from Beta 3 `SOTC_TEX_CAP=1`. Any one can be overridden in extra env.
+`SOTC_GUEST_COLD_MB=2500`, `SOTC_GUEST_COLD_MODE=pageout`, from Beta 3 `SOTC_TEX_CAP=1`, from Beta 4 `SOTC_ALLOC_PACE_MB=900`. Any one can be overridden in extra env.
 
-## Beta 3 — 0.79.1-rp6.3 (20/12/2026) — in testing
+## Beta 4 — 0.79.1-rp6.4 (20/12/2026) — in testing
+
+Built from the Beta 4 commit (filled in after the build).
+
+**Added: new GPU memory paced while free memory is short (`SOTC_ALLOC_PACE_MB=900`).**
+- Why: Android kills the game when free memory falls under its emergency floor faster than it can
+  reclaim, at area changes (developer's per-second trace, MEMORIA-QUEDAS.md 6r: ~1,050 arenas and
+  ~850 textures in one second, +0.8 GB). On the RP6 the crash screens show 4.2–4.75 GB of swap
+  free at the kill: the room was there, the time was not.
+- What: while the phone has under 900 MiB free, new arenas and textures go at most 150 MiB/s
+  (75 MiB/s under 450 MiB free). Past that the thread making them waits, 20 ms at a time and at
+  most 250 ms per second, so a load is at worst a quarter slower and never stops. Nothing is
+  evicted or packed (forced eviction in the peak froze the developer's device, 6n). Above 900 MiB
+  free it does nothing.
+- Code: `video_core/sotc_alloc_pace.h`, called before a new own-memory arena
+  (`buffer_cache.cpp`, `GetBackedArena`) and when a texture is registered (`texture_cache.cpp`,
+  `RegisterImage`).
+- Possible cost: longer loads, and stutter if free memory is low while riding.
+- Tuning: `SOTC_ALLOC_PACE_RATE_MB` (default 150), `SOTC_ALLOC_PACE_MAX_MS` (default 250).
+- Log: `SOTC ALLOC PACE: X MiB free (lowest Y), Z MiB new, N allocations paced, slept S ms`.
+- Measured: not yet.
+
+**Beta 3 result (20/12, one run, Beta 3 + `SOTC_ARENA_COMPACT_PCT=65` tried after):** the texture
+cap worked (up to ~2,100 textures, ~1 GB, freed per episode) but GPU memory still reached 4.0–4.3
+GB: arenas grew 1.37 → 1.88 GB in the last 90 s while the old eviction retired 1.3 GB of them
+(streaming churn). Killed at a load at 20:39 with 738 MiB free. `SOTC_ARENA_COMPACT_PCT=65`:
+two silent closes (a colossus fight, a warp) in two runs: dropped, not to be repeated.
+
+## Beta 3 — 0.79.1-rp6.3 (20/12/2026)
 
 Built from `ca6d57a`.
 

@@ -20,6 +20,7 @@
 #include "common/thread.h"
 #include "core/debug_state.h"
 #include "core/memory.h"
+#include "video_core/sotc_alloc_pace.h"
 #include "video_core/amdgpu/liverpool.h"
 #include "video_core/buffer_cache/buffer.h"
 #include "video_core/buffer_cache/buffer_cache.h"
@@ -3107,6 +3108,7 @@ const Buffer* BufferCache::GetBackedArena(u64 first_block, u64 last_block) {
             }
         }
     }
+    SotcPace::Note(size); // rp6 Beta 4: SOTC_ALLOC_PACE_MB (video_core/sotc_alloc_pace.h)
     const auto* new_arena = &arenas.emplace_back(instance, base_addr, size, MemoryType::Backed);
     backed_arena_bytes += size;
     std::fprintf(stderr,
