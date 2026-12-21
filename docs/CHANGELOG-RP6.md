@@ -58,6 +58,9 @@ Built from `f73981d`.
     forth, colossus 3, cutscene, save, closed by the user). Pacing acted in 16 seconds of the run,
     lowest free 662 MiB (earlier kills at 738 MiB), at most 250 ms slept in one second. GPU 3.2–3.7
     GB, FPS mostly 15–18. One run: not proof yet.
+  - Run 3 (21/12), same setup: **44 min, no kill** (colossi 1–2, free roaming, closed by the
+    user). Pacing acted in 63 seconds; lowest free 218 MiB (paced 56 ms that second); textures
+    freed over the cap 21 times; GPU 2.7–4.0 GB; FPS 21.6 average over 43 minutes.
 
 **Beta 3 result (20/12, one run, Beta 3 + `SOTC_ARENA_COMPACT_PCT=65` tried after):** the texture
 cap worked (up to ~2,100 textures, ~1 GB, freed per episode) but GPU memory still reached 4.0–4.3
