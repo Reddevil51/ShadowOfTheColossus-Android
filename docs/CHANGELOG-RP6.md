@@ -50,7 +50,14 @@ Built from `f73981d`.
 - Possible cost: longer loads, and stutter if free memory is low while riding.
 - Tuning: `SOTC_ALLOC_PACE_RATE_MB` (default 150), `SOTC_ALLOC_PACE_MAX_MS` (default 250).
 - Log: `SOTC ALLOC PACE: X MiB free (lowest Y), Z MiB new, N allocations paced, slept S ms`.
-- Measured: not yet.
+- Measured (20/12, two runs):
+  - Run 1, 60 FPS mode on by mistake: killed ~4 s into loading a save from the title screen,
+    1.89 GB free just before. The jump was mostly the game's own memory (RSS 4.13 GB; GPU only
+    2.91 → 3.27 GB), which pacing does not cover; no pacing in time.
+  - Run 2, 30 FPS mode, no extra env: **31 min, no kill** (save loaded, field and shrine back and
+    forth, colossus 3, cutscene, save, closed by the user). Pacing acted in 16 seconds of the run,
+    lowest free 662 MiB (earlier kills at 738 MiB), at most 250 ms slept in one second. GPU 3.2–3.7
+    GB, FPS mostly 15–18. One run: not proof yet.
 
 **Beta 3 result (20/12, one run, Beta 3 + `SOTC_ARENA_COMPACT_PCT=65` tried after):** the texture
 cap worked (up to ~2,100 textures, ~1 GB, freed per episode) but GPU memory still reached 4.0–4.3
