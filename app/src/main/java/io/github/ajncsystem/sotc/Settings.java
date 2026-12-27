@@ -444,7 +444,7 @@ final class Settings {
             env.put("SOTC_PIPELINE_WORKERS", "2");
             env.put("SOTC_ARENA_COMPACT_PCT", "50");
             env.put("SOTC_GPU_HARD_CAP_MB", "3200");
-            env.put("BB_NONSPARSE_ARENA_KB", "512");
+            env.put("BB_NONSPARSE_ARENA_KB", "256"); // rp6 beta 6: was 512 (arenas half empty)
             env.put("SOTC_GUEST_COLD_MB", "2500");
             env.put("SOTC_GUEST_COLD_MODE", "pageout");
             env.put("SOTC_TEX_CAP", "1"); // rp6 beta 3: textures also freed over the GPU cap

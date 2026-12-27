@@ -2203,6 +2203,32 @@ void TextureCache::GarbageCollectImages() {
         SotcStats::host_vma_block_bytes.store(host_blocks, std::memory_order_relaxed);
         SotcStats::vma_block_bytes.store(vma_blocks, std::memory_order_relaxed);
         SotcStats::vma_allocation_bytes.store(vma_allocations, std::memory_order_relaxed);
+#ifdef __ANDROID__
+        // rp6 Beta 6: every 30 s, what the GPU memory outside the arenas is made of (log only).
+        static auto last_split = std::chrono::steady_clock::time_point{};
+        if (now - last_split >= std::chrono::seconds(30)) {
+            last_split = now;
+            unsigned long long kgsl = 0;
+            const std::string path =
+                "/sys/class/kgsl/kgsl/proc/" + std::to_string(getpid()) + "/kernel";
+            if (FILE* f = std::fopen(path.c_str(), "r")) {
+                if (std::fscanf(f, "%llu", &kgsl) != 1) {
+                    kgsl = 0;
+                }
+                std::fclose(f);
+            }
+            std::fprintf(stderr,
+                         "SOTC GPU SPLIT: total %llu MiB, VMA %llu MiB held / %llu MiB used, "
+                         "cached textures %llu MiB, reserve %llu MiB\n",
+                         kgsl >> 20,
+                         static_cast<unsigned long long>((vma_blocks + host_blocks) >> 20),
+                         static_cast<unsigned long long>((vma_allocations + host_usage) >> 20),
+                         static_cast<unsigned long long>(
+                             SotcStats::cached_image_bytes.load(std::memory_order_relaxed) >> 20),
+                         static_cast<unsigned long long>(
+                             SotcLoadReserve::held.load(std::memory_order_relaxed) >> 20));
+        }
+#endif
     }
     SotcStats::vram_used.store(total_used_memory, std::memory_order_relaxed);
     const bool gpu_cap = SotcTexGpuOverCap(); // rp6: SOTC_TEX_CAP
