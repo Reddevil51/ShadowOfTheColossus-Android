@@ -449,6 +449,7 @@ final class Settings {
             env.put("SOTC_GUEST_COLD_MODE", "pageout");
             env.put("SOTC_TEX_CAP", "1"); // rp6 beta 3: textures also freed over the GPU cap
             env.put("SOTC_ALLOC_PACE_MB", "900"); // rp6 beta 4: slow new GPU memory under 900 MiB free
+            env.put("SOTC_ALLOC_PACE_LOAD", "1"); // rp6 beta 7: also during loads and memory stalls
             env.put("SOTC_LOAD_RESERVE_MB", "768"); // rp6 beta 5: memory held for the first load
         }
 
