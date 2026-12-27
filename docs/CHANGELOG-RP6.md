@@ -30,11 +30,40 @@ branch `rp6`. Upstream base: `682117c`.
 | GPU memory also paced during loads and memory stalls | Beta 7 | `SOTC_ALLOC_PACE_LOAD=0` | `50db522` |
 | Android bars hidden whenever they come back | Beta 7 | — | `f410526` |
 | Final error written to the log before exit | Beta 8 | — (log only) | `b13e1a0` |
+| Load window until the load is over, VMA blocks counted | Beta 9 | `SOTC_ALLOC_PACE_LOAD=0` (all load pacing) | `2b6e982` |
+| Reserve given back in step with the load | Beta 9 | `SOTC_LOAD_RESERVE_STEP=0` | `2b6e982` |
 
 Low-memory profile values: `SOTC_EVICT_FREE_MB=2048`, `SOTC_PIPELINE_WORKERS=2`,
 `SOTC_ARENA_COMPACT_PCT=50`, `SOTC_GPU_HARD_CAP_MB=3200`, `BB_NONSPARSE_ARENA_KB=256` (512 before Beta 6),
 `SOTC_GUEST_COLD_MB=2500`, `SOTC_GUEST_COLD_MODE=pageout`, from Beta 3 `SOTC_TEX_CAP=1`, from Beta 4 `SOTC_ALLOC_PACE_MB=900`,
 from Beta 5 `SOTC_LOAD_RESERVE_MB=768`, from Beta 7 `SOTC_ALLOC_PACE_LOAD=1`. Any one can be overridden in extra env.
+
+## Beta 9 — 0.79.1-rp6.9 (27/12/2026) — in testing
+
+Built from `2b6e982`. Includes Beta 8's error logging. Everything here is about the same problem: the
+load protections ended before the load's peak.
+
+**Changed: load pacing lasts until the load is over.**
+- What: the window opens when a progress save is read or created and stays open for 60 s at most.
+  "starting game" sets it to 15 more seconds; after a first load, so does a loading screen coming or
+  going, which also covers area changes. Autosaves no longer open it.
+- Can't hang: still only 20 ms sleeps, at most 800 ms in a second, and the window always ends.
+- Possible cost: longer loads, about 1 s per 100 MB of new GPU memory.
+
+**Changed: the pacing counts the memory really taken.**
+- Before, a texture counted as its size in the game's memory, and staging and other buffers not at
+  all. They come from VMA, which takes whole blocks from the driver (up to 256 MB by default). Now
+  each block counts when it is taken. Memory the driver takes for itself still isn't counted.
+
+**Changed: the reserve (Beta 5) is given back in step with the load (`SOTC_LOAD_RESERVE_STEP=1`).**
+- Why: it was all freed when the save was read, up to 17 s before the peak, so other memory could
+  fill that room first.
+- What: 128 MiB at first, then as much as the load takes; the rest when the window ends, or all at
+  once under 800 MiB free.
+
+- Log: `SOTC ALLOC PACE: ... N MiB new (M VMA)`; `SOTC LOAD RESERVE: X MiB given back in step, Y MiB
+  now (reason)`; at startup `SOTC VMA: device heap, block size`.
+- Measured: only the pacing code on a PC. Not on the RP6 yet.
 
 ## Beta 8 — 0.79.1-rp6.8 (27/12/2026) — in testing, diagnostic
 
@@ -78,6 +107,12 @@ low-memory profile).**
   signal.
 - Measured on the RP6 (27/12): 3 of 3 loads got through. The log of the third shows the pacing
   acting (the first two logs were overwritten).
+- A fourth load (27/12, recorded over USB) was killed by a memory stall at 52 s with ~1.35 GB free:
+  **3 of 4**. The 15 s of pacing began when the save was read (33 s) and ended at ~48 s; the loading
+  screen came at 50 s and GPU memory rose ~650 MB between 48 and 51 s. The pacing log accounted for
+  only ~125 MB of it. Just before, the 7 GB zone had 40-140 MB free, the other ~1.5 GB, and every
+  stalled allocation counted was for the 7 GB zone. A `SOTC GUEST COLD` pageout ran during the
+  stall: to be tested on its own later.
 - **Open: crash in the intro cutscene of colossus 4**, ~6 min into the third run. Not a memory kill:
   the app ended itself with exit code 23 about two seconds after the picture froze, 1.37 GB free
   ~5 s before, no memory stall. The log doesn't name the error (see Beta 8).

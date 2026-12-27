@@ -4,6 +4,13 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 27/12/2026 — fork RP6, Beta 9 (`2b6e982`)
+
+Beta 7: 4ª tentativa de carregar caiu (travada de memória, 52 s): a dosagem de 15 s acabou antes do
+pico. Feito: a janela dura até o fim do carregamento (60 s no máximo), os blocos do VMA contam na
+dosagem e a reserva é devolvida aos poucos, junto com a memória nova. Falta testar no aparelho.
+Detalhes: `CHANGELOG-RP6.md`.
+
 ## 27/12/2026 — fork RP6, Beta 8 (`b13e1a0`), diagnóstico
 
 Beta 7: 3 de 3 carregamentos sem queda; barras do Android corrigidas. Nova queda na cena de entrada do
