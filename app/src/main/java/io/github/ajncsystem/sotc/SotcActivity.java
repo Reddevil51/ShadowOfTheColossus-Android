@@ -45,6 +45,30 @@ public class SotcActivity extends SDLActivity {
         MemWatch.start(this);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // rp6 beta 7: on the first launch the Android bars stayed over the game. SDL shows them
+        // again when it sets the window style, so they are hidden whenever they come back (a swipe
+        // still shows them for a moment).
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((v, insets) -> {
+            if (insets.isVisible(android.view.WindowInsets.Type.statusBars())
+                    || insets.isVisible(android.view.WindowInsets.Type.navigationBars())) {
+                v.post(this::hideSystemBars);
+            }
+            return v.onApplyWindowInsets(insets);
+        });
+        hideSystemBars();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideSystemBars();
+    }
+
+    private void hideSystemBars() {
+        android.view.WindowInsetsController c = getWindow().getInsetsController();
+        if (c == null) return;
+        c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        c.hide(android.view.WindowInsets.Type.systemBars());
     }
 
     @Override
