@@ -4,6 +4,12 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 27/12/2026 — fork RP6, Beta 5 (`90806f9`)
+
+Beta 4 fecha no primeiro carregamento em todas as tentativas (Retroid Pocket 6); `SOTC_PC_MEMORY=0`
+não resolveu. Feito: reserva de memória devolvida no início do carregamento
+(`SOTC_LOAD_RESERVE_MB=768`). Falta testar no aparelho. Detalhes: `CHANGELOG-RP6.md`.
+
 ## 17/12/2026 — v0.79.1 (correção do SIGSEGV)
 
 - Juntado o branch `claude/area-memoria-7ba157` (fd822b4). `SOTC_RB_SAFE` ligado por padrão (`=0` desliga): 3×30 min sem SIGSEGV (sem ele: 1/3, 2/3 e 2 numa rodada). GC parte 2 (`SOTC_GC_TILED=1`), detector de carga e coleta por memória livre ficam desligados.

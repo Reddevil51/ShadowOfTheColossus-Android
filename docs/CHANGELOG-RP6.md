@@ -25,12 +25,37 @@ branch `rp6`. Upstream base: `682117c`.
 | Numbered versions | Beta 1 | — | `7bf7857`, `62f788b` |
 | Textures freed over the GPU cap | Beta 3 | `SOTC_TEX_CAP=0` | `ca6d57a` |
 | New GPU memory paced under 900 MiB free | Beta 4 | `SOTC_ALLOC_PACE_MB=0` | `f73981d` |
+| Memory reserve given back at the first load | Beta 5 | `SOTC_LOAD_RESERVE_MB=0` | `90806f9` |
 
 Low-memory profile values: `SOTC_EVICT_FREE_MB=2048`, `SOTC_PIPELINE_WORKERS=2`,
 `SOTC_ARENA_COMPACT_PCT=50`, `SOTC_GPU_HARD_CAP_MB=3200`, `BB_NONSPARSE_ARENA_KB=512`,
-`SOTC_GUEST_COLD_MB=2500`, `SOTC_GUEST_COLD_MODE=pageout`, from Beta 3 `SOTC_TEX_CAP=1`, from Beta 4 `SOTC_ALLOC_PACE_MB=900`. Any one can be overridden in extra env.
+`SOTC_GUEST_COLD_MB=2500`, `SOTC_GUEST_COLD_MODE=pageout`, from Beta 3 `SOTC_TEX_CAP=1`, from Beta 4 `SOTC_ALLOC_PACE_MB=900`,
+from Beta 5 `SOTC_LOAD_RESERVE_MB=768`. Any one can be overridden in extra env.
 
-## Beta 4 — 0.79.1-rp6.4 (20/12/2026) — in testing
+## Beta 5 — 0.79.1-rp6.5 (27/12/2026) — in testing
+
+Built from `90806f9`.
+
+**Added: memory held back during the title, given back when the first load starts
+(`SOTC_LOAD_RESERVE_MB=768`, low-memory profile).**
+- Why: Beta 4 is killed at the first load of a new game (27/12, below) with ~1.75 GB "available" a
+  moment before. Most of that still has to be reclaimed, and the load needs it faster than that.
+  The existing texture drop can't help: it runs at the game's "starting game" line, which the
+  crashed runs never reached, and in the 44 min run it freed only 34 textures.
+- What: from 3 s after the renderer starts, 768 MiB of GPU memory is taken in 64 MiB steps, while
+  over 2560 MiB are available. Android has the title screen's time to make that room (e.g. by
+  swapping other apps out). It is all freed when the game opens a progress save (new game or load;
+  in the 44 min run ~3 s before "starting game"), or earlier if under 800 MiB are available. It is
+  not taken again, so later area loads are as in Beta 4.
+- The GPU caps and the eviction headroom don't count the reserve. The memory watcher and the crash
+  screen do: up to 0.75 GB more GPU memory shows during the title.
+- Possible cost: less free memory during the title.
+- Code: `video_core/sotc_load_reserve.h`, thread in `vk_rasterizer.cpp`, trigger in
+  `runtime_savedata.c`.
+- Log: `SOTC LOAD RESERVE: X of 768 MiB held` and `X MiB given back (reason), A -> B MiB free`.
+- Measured: not yet.
+
+## Beta 4 — 0.79.1-rp6.4 (20/12/2026)
 
 Built from `f73981d`.
 
@@ -62,7 +87,13 @@ Built from `f73981d`.
     user). Pacing acted in 63 seconds; lowest free 218 MiB (paced 56 ms that second); textures
     freed over the cap 21 times; GPU 2.7–4.0 GB; FPS 21.6 average over 43 minutes.
 
-**Tested setting, didn't help: `SOTC_PC_MEMORY=0` (27/12, one run, Beta 4, no new build).**
+**First-load crashes (27/12), plain Beta 4:** every try closed at the first load of a new game, also
+after a reboot. Same settings as the 44 min run. The log of the run after the reboot (60 Hz): save
+slot created, loading screen at 58.6 s, end about a second later. GPU 3319 MiB, arenas 1167 MiB (962
+in the 44 min run shortly before its load); no pacing in the log. A run at 120 Hz closed the same
+way, so the refresh rate isn't the cause. Why the two long runs got through is not known.
+
+**Tested setting, didn't help: `SOTC_PC_MEMORY=0` (27/12, three runs, one log, Beta 4, no new build).**
 - Why: turn off the memory sharing with the GPU, so that the game's memory could go to swap (see
   Beta 2).
 - Result: fresh game, crashed at the first load, 60 s in, before it was playable. The setting was
@@ -71,7 +102,7 @@ Built from `f73981d`.
   swap free 6.14 GB.
 - Log: two guest cold pageouts ran (2387 and 2009 MiB free), the GPU hard cap triggered at
   3205 MiB, and pacing never acted.
-- One run: it shows that the setting doesn't prevent the first-load crash, not that it causes it.
+- All three runs crashed, and so does plain Beta 4: the setting neither prevents nor causes it.
   Leave it out of extra env.
 
 **Beta 3 result (20/12, one run, Beta 3 + `SOTC_ARENA_COMPACT_PCT=65` tried after):** the texture
