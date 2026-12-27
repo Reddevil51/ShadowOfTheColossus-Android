@@ -39,6 +39,7 @@
 #include "sdl_window.h"
 #include "video_core/cache_storage.h"
 #include "video_core/page_manager.h"
+#include "video_core/sotc_load_reserve.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 
 extern "C" {
@@ -352,6 +353,11 @@ extern "C" int bbgpu_warmup_finished(void) {
 
 extern "C" void bbgpu_request_texture_flush(void) {
     SotcStats::load_flush.store(true, std::memory_order_relaxed);
+}
+
+// rp6 Beta 5: SOTC_LOAD_RESERVE_MB: a load is about to start (runtime_savedata.c).
+extern "C" void bbgpu_release_load_reserve(void) {
+    SotcLoadReserve::release.store(true, std::memory_order_relaxed);
 }
 
 extern "C" uint64_t bbgpu_flip_count(void) {

@@ -21,6 +21,7 @@
 #include "core/debug_state.h"
 #include "core/memory.h"
 #include "video_core/sotc_alloc_pace.h"
+#include "video_core/sotc_load_reserve.h"
 #include "video_core/amdgpu/liverpool.h"
 #include "video_core/buffer_cache/buffer.h"
 #include "video_core/buffer_cache/buffer_cache.h"
@@ -4005,7 +4006,7 @@ static bool GpuOverHardCap() {
     if (FILE* f = std::fopen(path.c_str(), "r")) {
         unsigned long long v = 0;
         if (std::fscanf(f, "%llu", &v) == 1) {
-            bytes = v;
+            bytes = SotcLoadReserve::Without(v); // rp6 Beta 5
         }
         std::fclose(f);
     }
@@ -4054,7 +4055,8 @@ static bool DeviceFreeLow() {
         while (std::fgets(line, sizeof(line), f)) {
             unsigned long long kb = 0;
             if (std::sscanf(line, "MemAvailable: %llu kB", &kb) == 1) {
-                avail = kb << 10;
+                // rp6 Beta 5: the reserve comes back at the load
+                avail = (kb << 10) + SotcLoadReserve::held.load(std::memory_order_relaxed);
                 break;
             }
         }

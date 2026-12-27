@@ -13,6 +13,7 @@
 #include <cstring>
 #include <mutex>
 #include <set>
+#include <thread>
 #include <tuple>
 #include <unordered_map>
 #include <vector>
@@ -35,6 +36,7 @@
 #include "video_core/buffer_cache/buffer_cache.h"
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/sotc_guest_memory.h"
+#include "video_core/sotc_load_reserve.h"
 #include "video_core/renderer_vulkan/vk_dlssg.h"
 #include "video_core/renderer_vulkan/vk_shadow_scroll.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
@@ -1378,6 +1380,109 @@ static void OpStatsScanBindings(const Pipeline* pipeline) {
     }
 }
 
+// rp6 Beta 5: SOTC_LOAD_RESERVE_MB (video_core/sotc_load_reserve.h has the why).
+static std::thread load_reserve_thread;
+
+static u64 LoadReserveAvailable() {
+    unsigned long long kb = 0;
+    if (FILE* f = std::fopen("/proc/meminfo", "r")) {
+        char line[128];
+        while (std::fgets(line, sizeof(line), f)) {
+            if (std::sscanf(line, "MemAvailable: %llu kB", &kb) == 1) {
+                break;
+            }
+        }
+        std::fclose(f);
+    }
+    return static_cast<u64>(kb) << 10;
+}
+
+static void LoadReserveThread(const Instance& instance, u64 target) {
+    using namespace std::chrono_literals;
+    constexpr u64 Step = 64_MB;
+    constexpr u64 TakeAbove = 2560_MB;
+    constexpr u64 GiveUnder = 800_MB;
+    const vk::Device device = instance.GetDevice();
+    const auto props = instance.GetPhysicalDevice().getMemoryProperties();
+    u32 type = 0;
+    while (type < props.memoryTypeCount &&
+           !(props.memoryTypes[type].propertyFlags & vk::MemoryPropertyFlagBits::eDeviceLocal)) {
+        ++type;
+    }
+    if (type == props.memoryTypeCount) {
+        return;
+    }
+    std::vector<vk::DeviceMemory> blocks;
+    bool taking = true;
+    const auto start = std::chrono::steady_clock::now();
+    auto next = start + 3s;
+    const char* why = "the renderer stopped";
+    while (!SotcLoadReserve::stop.load(std::memory_order_relaxed)) {
+        if (SotcLoadReserve::release.load(std::memory_order_relaxed)) {
+            why = "a load is starting";
+            break;
+        }
+        const u64 avail = LoadReserveAvailable();
+        if (avail != 0 && avail < GiveUnder && !blocks.empty()) {
+            why = "free memory is short";
+            break;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (taking && now >= next) {
+            next = now + 250ms;
+            if (avail >= TakeAbove) {
+                const auto [result, memory] = device.allocateMemory(vk::MemoryAllocateInfo{
+                    .allocationSize = Step,
+                    .memoryTypeIndex = type,
+                });
+                if (result == vk::Result::eSuccess) {
+                    blocks.push_back(memory);
+                    SotcLoadReserve::held.fetch_add(Step, std::memory_order_relaxed);
+                } else {
+                    taking = false;
+                }
+                if (blocks.size() * Step >= target) {
+                    taking = false;
+                }
+                if (!taking) {
+                    std::fprintf(stderr, "SOTC LOAD RESERVE: %llu of %llu MiB held, %llu MiB free\n",
+                                 static_cast<unsigned long long>(blocks.size() * Step >> 20),
+                                 static_cast<unsigned long long>(target >> 20),
+                                 static_cast<unsigned long long>(LoadReserveAvailable() >> 20));
+                }
+            }
+        }
+        std::this_thread::sleep_for(50ms);
+    }
+    const u64 before = LoadReserveAvailable();
+    const u64 bytes = blocks.size() * Step;
+    for (const vk::DeviceMemory memory : blocks) {
+        device.freeMemory(memory);
+    }
+    SotcLoadReserve::held.store(0, std::memory_order_relaxed);
+    std::fprintf(stderr, "SOTC LOAD RESERVE: %llu MiB given back (%s), %llu -> %llu MiB free\n",
+                 static_cast<unsigned long long>(bytes >> 20), why,
+                 static_cast<unsigned long long>(before >> 20),
+                 static_cast<unsigned long long>(LoadReserveAvailable() >> 20));
+}
+
+static void StartLoadReserve(const Instance& instance) {
+#ifdef __ANDROID__
+    const char* v = std::getenv("SOTC_LOAD_RESERVE_MB");
+    const u64 target = (v ? std::strtoull(v, nullptr, 10) : 0ull) << 20;
+    if (target != 0 && !load_reserve_thread.joinable()) {
+        load_reserve_thread = std::thread([&instance, target] { LoadReserveThread(instance, target); });
+    }
+#endif
+}
+
+static void StopLoadReserve() {
+    if (load_reserve_thread.joinable()) {
+        SotcLoadReserve::stop.store(true, std::memory_order_relaxed);
+        load_reserve_thread.join();
+    }
+}
+
 Rasterizer::Rasterizer(const Instance& instance_, Scheduler& scheduler_, Runtime& runtime_,
                        AmdGpu::Liverpool* liverpool_)
     : instance{instance_}, scheduler{scheduler_}, runtime{runtime_}, page_manager{this},
@@ -1391,6 +1496,7 @@ Rasterizer::Rasterizer(const Instance& instance_, Scheduler& scheduler_, Runtime
         liverpool->BindRasterizer(this);
     }
     memory->SetRasterizer(this);
+    StartLoadReserve(instance); // rp6 Beta 5: SOTC_LOAD_RESERVE_MB
     SotcGuestMemory::Init(instance); // sotc: SOTC_PC_MEMORY=1 (docs/sotc/MODELO-MEMORIA-PC.md)
 
     scheduler.SetSubmitCallback([this](Vulkan::SubmitInfo& info) {
@@ -1497,6 +1603,7 @@ void Rasterizer::SotcLodFeedbackCycle() {
 }
 
 Rasterizer::~Rasterizer() {
+    StopLoadReserve();
     g_cull_queue = nullptr; // sotc: SOTC_CULL_QUEUE
     for (auto& [address, image] : hudless_images) {
         DestroyHudless(image);

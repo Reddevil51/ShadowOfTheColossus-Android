@@ -26,6 +26,7 @@
 #include "core/emulator_settings.h"
 #include "core/memory.h"
 #include "video_core/sotc_alloc_pace.h"
+#include "video_core/sotc_load_reserve.h"
 #include "video_core/buffer_cache/buffer_cache.h"
 #include "video_core/page_manager.h"
 #include "video_core/renderer_vulkan/sotc_guest_memory.h"
@@ -2128,7 +2129,7 @@ static bool SotcTexGpuOverCap() {
     if (FILE* f = std::fopen(path.c_str(), "r")) {
         unsigned long long v = 0;
         if (std::fscanf(f, "%llu", &v) == 1) {
-            bytes = v;
+            bytes = SotcLoadReserve::Without(v); // rp6 Beta 5
         }
         std::fclose(f);
     }
@@ -2172,7 +2173,7 @@ void TextureCache::GarbageCollectImages() {
         // this budget has to reserve: with ~6 GB imported the usage sat past the critical GC
         // point on every submit, so every frame ran an aggressive collection (128 frees plus
         // readbacks), thrashing textures and costing the FPS. Subtract it.
-        const u64 device_usage = instance.GetDeviceMemoryUsage();
+        const u64 device_usage = SotcLoadReserve::Without(instance.GetDeviceMemoryUsage());
         // SOTC_GC_SUBTRACT_IMPORTED=0 keeps the imported memory in the usage (the old count).
         static const bool subtract = [] {
             const char* v = std::getenv("SOTC_GC_SUBTRACT_IMPORTED");
