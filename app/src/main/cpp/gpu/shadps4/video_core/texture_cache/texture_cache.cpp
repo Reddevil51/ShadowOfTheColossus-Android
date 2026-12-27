@@ -1826,7 +1826,7 @@ void TextureCache::RegisterImage(ImageId image_id) {
     ++image_set_generation;
     ++addr_gens[AddrGenSlot(image.info.guest_address)]; // sotc: FindMemo per-address gen
     total_used_memory += Common::AlignUp(image.info.guest_size, 1024);
-    SotcPace::Note(Common::AlignUp(image.info.guest_size, 1024)); // rp6 Beta 4: SOTC_ALLOC_PACE_MB
+    SotcPace::NoteImage(Common::AlignUp(image.info.guest_size, 1024)); // rp6 Beta 4: SOTC_ALLOC_PACE_MB
     SotcStats::cached_images.fetch_add(1, std::memory_order_relaxed);
     SotcStats::cached_image_bytes.fetch_add(Common::AlignUp(image.info.guest_size, 1024), std::memory_order_relaxed);
     image.lru_id = lru_cache.Insert(image_id, gc_tick);

@@ -36,6 +36,7 @@
 #include "video_core/buffer_cache/buffer_cache.h"
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/sotc_guest_memory.h"
+#include "video_core/sotc_alloc_pace.h"
 #include "video_core/sotc_load_reserve.h"
 #include "video_core/renderer_vulkan/vk_dlssg.h"
 #include "video_core/renderer_vulkan/vk_shadow_scroll.h"
@@ -1413,14 +1414,35 @@ static void LoadReserveThread(const Instance& instance, u64 target) {
         return;
     }
     std::vector<vk::DeviceMemory> blocks;
+    // SOTC_LOAD_RESERVE_STEP=0: all of it at once when the save is opened (Beta 5-8).
+    const char* step_env = std::getenv("SOTC_LOAD_RESERVE_STEP");
+    const char* pace_env = std::getenv("SOTC_ALLOC_PACE_MB");
+    // Without pacing nothing counts the new memory: at once too.
+    const bool step = !(step_env && step_env[0] == '0') && pace_env && std::atoi(pace_env) > 0;
+    u64 stepped = 0;
     bool taking = true;
     const auto start = std::chrono::steady_clock::now();
     auto next = start + 3s;
     const char* why = "the renderer stopped";
     while (!SotcLoadReserve::stop.load(std::memory_order_relaxed)) {
         if (SotcLoadReserve::release.load(std::memory_order_relaxed)) {
-            why = "a load is starting";
-            break;
+            if (!step || blocks.empty() || !SotcPace::Loading()) {
+                why = step ? "the load is over" : "a load is starting";
+                break;
+            }
+            // Beta 9: given back in step with the load's new GPU memory, 128 MiB ahead of it.
+            taking = false;
+            const u64 due = SotcPace::load_new_bytes.load(std::memory_order_relaxed) + 128_MB;
+            while (!blocks.empty() && stepped < due) {
+                device.freeMemory(blocks.back());
+                blocks.pop_back();
+                SotcLoadReserve::held.fetch_sub(Step, std::memory_order_relaxed);
+                stepped += Step;
+            }
+            if (blocks.empty()) {
+                why = "all used by the load";
+                break;
+            }
         }
         const u64 avail = LoadReserveAvailable();
         if (avail != 0 && avail < GiveUnder && !blocks.empty()) {
@@ -1452,7 +1474,7 @@ static void LoadReserveThread(const Instance& instance, u64 target) {
                 }
             }
         }
-        std::this_thread::sleep_for(50ms);
+        std::this_thread::sleep_for(SotcLoadReserve::release.load(std::memory_order_relaxed) ? 10ms : 50ms);
     }
     const u64 before = LoadReserveAvailable();
     const u64 bytes = blocks.size() * Step;
@@ -1460,7 +1482,8 @@ static void LoadReserveThread(const Instance& instance, u64 target) {
         device.freeMemory(memory);
     }
     SotcLoadReserve::held.store(0, std::memory_order_relaxed);
-    std::fprintf(stderr, "SOTC LOAD RESERVE: %llu MiB given back (%s), %llu -> %llu MiB free\n",
+    std::fprintf(stderr, "SOTC LOAD RESERVE: %llu MiB given back in step, %llu MiB now (%s), %llu -> %llu MiB free\n",
+                 static_cast<unsigned long long>(stepped >> 20),
                  static_cast<unsigned long long>(bytes >> 20), why,
                  static_cast<unsigned long long>(before >> 20),
                  static_cast<unsigned long long>(LoadReserveAvailable() >> 20));

@@ -17,11 +17,16 @@
 // Beta 7: SOTC_ALLOC_PACE_LOAD=1 (default 0; the rp6 low-memory profile sets 1). The loads that
 // were killed had 1.4+ GB "free": Android's reason was a memory stall, and GPU memory fits only
 // part of that free memory. So pacing also acts, whatever MemAvailable says:
-//  - for 15 s after a load starts (LoadStarted: a progress save opened, or "starting game");
+//  - while a load runs. Beta 9: from the progress save opened for reading or created (60 s at
+//    most: a load came 17 s after it, past Beta 7's fixed 15 s) to 15 s after "starting game";
+//    after that, for 15 s from each loading screen;
 //  - while tasks waited for memory at least 20% of the last ~100 ms (/proc/pressure/memory "some").
 // Then the rate is 100 MB/s (SOTC_ALLOC_PACE_LOAD_RATE_MB) and the sleep at most 800 ms in a second
 // (SOTC_ALLOC_PACE_LOAD_MAX_MS) after a load starts and 500 ms in a stall, in steps of 20 ms. So a
-// load signal adds at most 12 s, and nothing waits for a condition: it can't deadlock.
+// load window adds at most 48 s (in practice new memory / 100 MB/s), and nothing waits for a
+// condition: it can't deadlock.
+// Beta 9 also counts the real blocks VMA takes for textures, staging and other buffers (NoteVma);
+// before, only arenas and the guest size of textures were counted.
 #pragma once
 
 #include <algorithm>
@@ -45,8 +50,47 @@ inline int64_t NowMs() {
         .count();
 }
 
+inline std::atomic<bool> load_seen{false};
+/// New GPU memory since the load window opened (the reserve is given back in step with it).
+inline std::atomic<uint64_t> load_new_bytes{0};
+inline std::atomic<uint64_t> vma_pending{0}; ///< taken by VMA, not paced yet
+inline std::atomic<bool> vma_counted{false};
+
+inline bool Loading() {
+    return NowMs() < load_until_ms.load(std::memory_order_relaxed);
+}
+
+/// A progress save was opened to load it, or created: the load follows, maybe much later.
+inline void LoadExpected() {
+    if (!Loading()) {
+        load_new_bytes.store(0, std::memory_order_relaxed);
+    }
+    load_seen.store(true, std::memory_order_relaxed);
+    load_until_ms.store(NowMs() + 60000, std::memory_order_relaxed);
+}
+
+/// "starting game": the load itself; it ends the long wait above.
 inline void LoadStarted() {
+    if (!Loading()) {
+        load_new_bytes.store(0, std::memory_order_relaxed);
+    }
+    load_seen.store(true, std::memory_order_relaxed);
     load_until_ms.store(NowMs() + 15000, std::memory_order_relaxed);
+}
+
+/// The loading screen came or went. Not before the first load (boot, title).
+inline void LoadingScreenChanged() {
+    if (load_seen.load(std::memory_order_relaxed)) {
+        const int64_t until = NowMs() + 15000;
+        if (load_until_ms.load(std::memory_order_relaxed) < until) {
+            load_until_ms.store(until, std::memory_order_relaxed);
+        }
+    }
+}
+
+/// From VMA's allocation callback, under its lock: only counted, paid at the next Note.
+inline void NoteVma(uint64_t bytes) {
+    vma_pending.fetch_add(bytes, std::memory_order_relaxed);
 }
 
 inline void Note(uint64_t bytes) {
@@ -92,15 +136,20 @@ inline void Note(uint64_t bytes) {
         }
         return c;
     }();
+    const uint64_t vma = vma_pending.exchange(0, std::memory_order_relaxed);
+    bytes += vma;
     if (cfg.threshold == 0 || cfg.rate <= 0.0 || bytes == 0) {
         return;
+    }
+    if (Loading()) {
+        load_new_bytes.fetch_add(bytes, std::memory_order_relaxed);
     }
     static std::mutex mutex;
     static clock::time_point last_read{}, last_refill{}, second_start{};
     static uint64_t avail = ~0ull;
     static double budget = 0.0;
     static int64_t slept_this_second = 0;
-    static uint64_t paced_count = 0, paced_bytes = 0, noted_bytes = 0;
+    static uint64_t paced_count = 0, paced_bytes = 0, noted_bytes = 0, noted_vma = 0;
     static uint64_t min_avail = ~0ull;
     static unsigned long long stall_total = 0; // us, since boot
     static int stall_pct = 0, max_stall_pct = 0;
@@ -146,7 +195,7 @@ inline void Note(uint64_t bytes) {
                 std::fclose(f);
             }
         }
-        const bool loading = cfg.load && NowMs() < load_until_ms.load(std::memory_order_relaxed);
+        const bool loading = cfg.load && Loading();
         const bool stalled = cfg.load && stall_pct >= 20;
         const bool hard = loading || stalled;
         const bool low = hard || avail < cfg.threshold;
@@ -156,11 +205,12 @@ inline void Note(uint64_t bytes) {
         if (now - second_start >= std::chrono::seconds(1)) {
             if (paced_count) {
                 std::fprintf(stderr,
-                             "SOTC ALLOC PACE: %llu MiB free (lowest %llu), %llu MiB new, %llu "
+                             "SOTC ALLOC PACE: %llu MiB free (lowest %llu), %llu MiB new (%llu VMA), %llu "
                              "allocations (%llu MiB) paced, slept %lld ms, stall %d%%%s\n",
                              static_cast<unsigned long long>(avail >> 20),
                              static_cast<unsigned long long>(min_avail >> 20),
                              static_cast<unsigned long long>(noted_bytes >> 20),
+                             static_cast<unsigned long long>(noted_vma >> 20),
                              static_cast<unsigned long long>(paced_count),
                              static_cast<unsigned long long>(paced_bytes >> 20),
                              static_cast<long long>(slept_this_second), max_stall_pct,
@@ -169,7 +219,7 @@ inline void Note(uint64_t bytes) {
             max_stall_pct = 0;
             second_start = now;
             slept_this_second = 0;
-            paced_count = paced_bytes = noted_bytes = 0;
+            paced_count = paced_bytes = noted_bytes = noted_vma = 0;
             min_avail = ~0ull;
         }
         if (!low) {
@@ -180,6 +230,7 @@ inline void Note(uint64_t bytes) {
         max_stall_pct = stall_pct > max_stall_pct ? stall_pct : max_stall_pct;
         min_avail = avail < min_avail ? avail : min_avail;
         noted_bytes += bytes;
+        noted_vma += vma;
         double rate = avail < cfg.threshold / 2 ? cfg.rate / 2 : cfg.rate;
         if (hard && cfg.load_rate < rate) {
             rate = cfg.load_rate;
@@ -191,8 +242,9 @@ inline void Note(uint64_t bytes) {
             budget = rate * 0.2; // at most 0.2 s of allocations at once
         }
         budget -= static_cast<double>(bytes);
-        if (budget < -rate) {
-            budget = -rate; // debt of at most 1 s: pacing ends soon after the burst does
+        const double max_debt = hard ? rate * 3.0 : rate;
+        if (budget < -max_debt) {
+            budget = -max_debt; // 1 s (3 s in a load): pacing ends soon after the burst does
         }
         if (budget < 0.0 && slept_this_second < max_sleep_ms) {
             sleep_ms = static_cast<int64_t>(-budget / rate * 1000.0) + 1;
@@ -213,6 +265,11 @@ inline void Note(uint64_t bytes) {
 #else
     (void)bytes;
 #endif
+}
+
+/// A texture of this guest size was made. With VMA's blocks counted only those are paid.
+inline void NoteImage(uint64_t guest_size) {
+    Note(vma_counted.load(std::memory_order_relaxed) ? 0 : guest_size);
 }
 
 } // namespace SotcPace

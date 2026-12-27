@@ -19,6 +19,7 @@
 #include "video_core/renderer_vulkan/vk_dlssg.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
+#include "video_core/sotc_alloc_pace.h"
 #include "video_core/sotc_stats.h"
 
 #include <vk_mem_alloc.h>
@@ -867,13 +868,21 @@ void Instance::CreateAllocator() {
     }
     // sotc: SOTC_CMD_STATS counts device memory allocations (SOTC sys line).
     static const VmaDeviceMemoryCallbacks memory_callbacks = {
-        .pfnAllocate = [](VmaAllocator, uint32_t, VkDeviceMemory, VkDeviceSize, void*) {
+        .pfnAllocate = [](VmaAllocator, uint32_t, VkDeviceMemory, VkDeviceSize size, void*) {
+            SotcPace::NoteVma(size); // rp6 Beta 9
             SotcStats::sys_vk_allocs.fetch_add(1, std::memory_order_relaxed);
         },
         .pfnFree = [](VmaAllocator, uint32_t, VkDeviceMemory, VkDeviceSize, void*) {
             SotcStats::sys_vk_frees.fetch_add(1, std::memory_order_relaxed);
         },
     };
+    // rp6 Beta 9: SOTC_ALLOC_PACE_LOAD=1 paces what VMA really takes (sotc_alloc_pace.h).
+    const char* pace_load = std::getenv("SOTC_ALLOC_PACE_LOAD");
+    const bool pace_vma = pace_load && pace_load[0] == '1';
+    SotcPace::vma_counted.store(pace_vma, std::memory_order_relaxed);
+    std::fprintf(stderr, "SOTC VMA: device heap %llu MiB, block size %llu MiB (0 = 256)\n",
+                 static_cast<unsigned long long>(device_local_heap >> 20),
+                 static_cast<unsigned long long>(block_size >> 20));
     const VmaAllocatorCreateInfo allocator_info = {
         .flags = static_cast<VmaAllocatorCreateFlags>(
             VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT |
@@ -881,7 +890,7 @@ void Instance::CreateAllocator() {
         .physicalDevice = physical_device,
         .device = *device,
         .preferredLargeHeapBlockSize = block_size,
-        .pDeviceMemoryCallbacks = SotcStats::kCmdStats ? &memory_callbacks : nullptr,
+        .pDeviceMemoryCallbacks = SotcStats::kCmdStats || pace_vma ? &memory_callbacks : nullptr,
         .pVulkanFunctions = &functions,
         .instance = *instance,
         .vulkanApiVersion = TargetVulkanApiVersion,

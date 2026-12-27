@@ -354,12 +354,13 @@ extern "C" int bbgpu_warmup_finished(void) {
 
 extern "C" void bbgpu_request_texture_flush(void) {
     SotcPace::LoadStarted(); // rp6 Beta 7
+    SotcLoadReserve::release.store(true, std::memory_order_relaxed);
     SotcStats::load_flush.store(true, std::memory_order_relaxed);
 }
 
 // rp6 Beta 5: SOTC_LOAD_RESERVE_MB: a load is about to start (runtime_savedata.c).
 extern "C" void bbgpu_release_load_reserve(void) {
-    SotcPace::LoadStarted(); // rp6 Beta 7
+    SotcPace::LoadExpected(); // rp6 Beta 9
     SotcLoadReserve::release.store(true, std::memory_order_relaxed);
 }
 

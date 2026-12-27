@@ -282,7 +282,7 @@ static ABI int32_t save_terminate(void) {
     pthread_mutex_unlock(&lock);
     initialized=0; return 0;
 }
-/* rp6 Beta 5: SOTC_LOAD_RESERVE_MB: a progress save is opened ~3 s before the first load. */
+/* rp6 Beta 5/9: a progress save read or created comes before a load (3-17 s); an autosave writes an existing one. */
 void bbgpu_release_load_reserve(void) __attribute__((weak));
 static int32_t mount(int32_t user, const char *title, const DirName *dir, uint64_t blocks, uint32_t mode, MountResult *result) {
     if (!initialized) return ERR_NOT_INITIALIZED;
@@ -323,7 +323,7 @@ static int32_t mount(int32_t user, const char *title, const DirName *dir, uint64
     runtime_file_mount(result->point.data,host);
     ++mounts_done;
     pthread_mutex_unlock(&lock);
-    if (bbgpu_release_load_reserve && strstr(dir->data,"ShadowProgress")) bbgpu_release_load_reserve();
+    if (bbgpu_release_load_reserve && strstr(dir->data,"ShadowProgress") && (!exists || (mode & MODE_RDONLY))) bbgpu_release_load_reserve();
     printf("Runtime: save data '%s' mounted at %s (%s%s)\n",dir->data,result->point.data,
            exists ? "existing" : "created",(mode & MODE_RDONLY) ? ", read-only" : "");
     return 0;

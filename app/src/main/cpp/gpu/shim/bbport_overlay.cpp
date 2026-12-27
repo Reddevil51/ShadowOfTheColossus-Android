@@ -37,6 +37,7 @@
 #include "video_core/renderer_vulkan/vk_framegen.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
+#include "video_core/sotc_alloc_pace.h"
 #include "video_core/sotc_event.h"
 #include "video_core/sotc_fps_cap.h"
 #include "video_core/sotc_live.h"
@@ -4074,6 +4075,7 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent, b
     static long long loading_since = 0;
     if (loading != was_loading) {  // sotc: one log line when it appears and when it goes away
         was_loading = loading;
+        SotcPace::LoadingScreenChanged(); // rp6 Beta 9
         if (loading) {
             loading_since = NowMs();
             std::fprintf(stderr, "SOTC loading screen: shown\n");
