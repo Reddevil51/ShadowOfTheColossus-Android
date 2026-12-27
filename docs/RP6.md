@@ -41,7 +41,7 @@ Needs swap: turn on 4 GB of "virtual RAM" in the Retroid's handheld settings.
 | + textures Off | survived the Shrine transition, killed entering colossus 1's area at 258 s; GPU memory unchanged (3.4-3.9 GB): textures are not where the memory is |
 | + 512 KiB arena pages (textures High) | 10 min, colossus 1 and its cutscene, killed leaving the Shrine; arenas ~70% full; 21-22 FPS per minute vs 15-19 |
 | + guest memory to swap (pageout under 2.5 GB) | **30 min, colossi 1 and 2, on to the 3rd, no memory kill** |
-| 256 KiB arena pages | not measured cleanly (the log was overwritten); kept 512 |
+| 256 KiB arena pages | never ran: the code's minimum was 512 until Beta 6, so 256 was taken as 512 |
 
 Earlier findings: the launcher's "game swap 0.00 GB" did not change in any run; the guest memory is a
 shared memfd, so its swap may not be counted there. Almost every kill was at a load or area change,

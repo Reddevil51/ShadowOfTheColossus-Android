@@ -4,6 +4,13 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 27/12/2026 — fork RP6, Beta 6 (`3a80a7a`)
+
+Beta 5: 2 de 3 aberturas passaram do primeiro carregamento; queda por memória numa troca de área aos
+627 s (GPU 3,90 GB, arenas com ~780 MiB vazios). Feito: páginas de arena de 256 KiB (o mínimo do
+código era 512, então 256 nunca tinha valido) e a linha `SOTC GPU SPLIT` no log. Falta testar no
+aparelho. Detalhes: `CHANGELOG-RP6.md`.
+
 ## 27/12/2026 — fork RP6, Beta 5 (`90806f9`)
 
 Beta 4 fecha no primeiro carregamento em todas as tentativas (Retroid Pocket 6); `SOTC_PC_MEMORY=0`

@@ -26,13 +26,35 @@ branch `rp6`. Upstream base: `682117c`.
 | Textures freed over the GPU cap | Beta 3 | `SOTC_TEX_CAP=0` | `ca6d57a` |
 | New GPU memory paced under 900 MiB free | Beta 4 | `SOTC_ALLOC_PACE_MB=0` | `f73981d` |
 | Memory reserve given back at the first load | Beta 5 | `SOTC_LOAD_RESERVE_MB=0` | `90806f9` |
+| 256 KiB arena pages | Beta 6 | `BB_NONSPARSE_ARENA_KB=512` | `3a80a7a` |
 
 Low-memory profile values: `SOTC_EVICT_FREE_MB=2048`, `SOTC_PIPELINE_WORKERS=2`,
-`SOTC_ARENA_COMPACT_PCT=50`, `SOTC_GPU_HARD_CAP_MB=3200`, `BB_NONSPARSE_ARENA_KB=512`,
+`SOTC_ARENA_COMPACT_PCT=50`, `SOTC_GPU_HARD_CAP_MB=3200`, `BB_NONSPARSE_ARENA_KB=256` (512 before Beta 6),
 `SOTC_GUEST_COLD_MB=2500`, `SOTC_GUEST_COLD_MODE=pageout`, from Beta 3 `SOTC_TEX_CAP=1`, from Beta 4 `SOTC_ALLOC_PACE_MB=900`,
 from Beta 5 `SOTC_LOAD_RESERVE_MB=768`. Any one can be overridden in extra env.
 
-## Beta 5 — 0.79.1-rp6.5 (27/12/2026) — in testing
+## Beta 6 — 0.79.1-rp6.6 (27/12/2026) — in testing
+
+Built from `3a80a7a`.
+
+**Changed: arena pages of 256 KiB instead of 512 (`BB_NONSPARSE_ARENA_KB=256`, low-memory profile).**
+- Why: at the Beta 5 area-change kill, arenas (the GPU copies of the game's buffers) held 1635 MiB
+  with 857 MiB in use: ~780 MiB empty. An arena commits whole pages and is freed only when nothing
+  in it is in use. Compaction (`SOTC_ARENA_COMPACT_PCT`) skips one-page arenas, 34% of the arena
+  memory created in that run.
+- What: half the page size, so less empty space around small data. Nothing in use is moved or
+  evicted harder (`SOTC_ARENA_COMPACT_PCT` stays at 50; 65 closed the game twice).
+- `BB_NONSPARSE_ARENA_KB=256` never worked before: the code's minimum page was 512 KiB, so the
+  earlier 256 KiB try (docs/RP6.md) ran at 512. The minimum is now 256 KiB (`buffer_cache.h`).
+- Possible cost: more, smaller arenas and more merges, so stutter or lower FPS.
+- Also new, log only, every 30 s: `SOTC GPU SPLIT: total, VMA held / used, cached textures,
+  reserve`. In Beta 5's last two minutes about 1.1 GB of the GPU memory was neither arenas nor
+  counted textures; this shows what it is.
+- Check in the log: `pages of 256 MiB` at startup (the unit in that line is wrong, it is KiB), and
+  the `SOTC ARENA FILL` lines.
+- Measured: not yet.
+
+## Beta 5 — 0.79.1-rp6.5 (27/12/2026)
 
 Built from `90806f9`.
 
@@ -53,7 +75,12 @@ Built from `90806f9`.
 - Code: `video_core/sotc_load_reserve.h`, thread in `vk_rasterizer.cpp`, trigger in
   `runtime_savedata.c`.
 - Log: `SOTC LOAD RESERVE: X of 768 MiB held` and `X MiB given back (reason), A -> B MiB free`.
-- Measured: not yet.
+- Measured (27/12, three launches): 2 of 3 got through the first load (plain Beta 4 that day: none).
+  - Launch 1: colossus 1 beaten, closed by the user. Launch 2: closed at the load (no log).
+  - Launch 3: 768 MiB held; giving it back took free memory from 2629 to 3398 MiB. Colossus 2
+    beaten, then killed at an area change on the way to the 3rd, at 627 s. Crash screen: RSS 2.98
+    GB, GPU 3.90 GB, 0.62 GB free, swap free 4.96 GB. Pacing had been acting for about two minutes
+    (480-890 MiB free). Average 19.4 FPS.
 
 ## Beta 4 — 0.79.1-rp6.4 (20/12/2026)
 
