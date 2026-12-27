@@ -4,6 +4,13 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 27/12/2026 — fork RP6, Beta 7 (`f410526`)
+
+Beta 6 gravado por USB: uma queda no carregamento com 1,4 GB livres (motivo do Android: "device is
+not responding", travada de memória) e uma sessão de 20 min sem queda de memória. Feito: memória nova
+da GPU também dosada nos carregamentos e nas travadas (`SOTC_ALLOC_PACE_LOAD=1`) e barras do Android
+escondidas. Falta testar no aparelho. Detalhes: `CHANGELOG-RP6.md`.
+
 ## 27/12/2026 — fork RP6, Beta 6 (`3a80a7a`)
 
 Beta 5: 2 de 3 aberturas passaram do primeiro carregamento; queda por memória numa troca de área aos

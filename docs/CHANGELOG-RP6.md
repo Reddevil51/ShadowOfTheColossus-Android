@@ -27,13 +27,41 @@ branch `rp6`. Upstream base: `682117c`.
 | New GPU memory paced under 900 MiB free | Beta 4 | `SOTC_ALLOC_PACE_MB=0` | `f73981d` |
 | Memory reserve given back at the first load | Beta 5 | `SOTC_LOAD_RESERVE_MB=0` | `90806f9` |
 | 256 KiB arena pages | Beta 6 | `BB_NONSPARSE_ARENA_KB=512` | `3a80a7a` |
+| GPU memory also paced during loads and memory stalls | Beta 7 | `SOTC_ALLOC_PACE_LOAD=0` | `50db522` |
+| Android bars hidden whenever they come back | Beta 7 | — | `f410526` |
 
 Low-memory profile values: `SOTC_EVICT_FREE_MB=2048`, `SOTC_PIPELINE_WORKERS=2`,
 `SOTC_ARENA_COMPACT_PCT=50`, `SOTC_GPU_HARD_CAP_MB=3200`, `BB_NONSPARSE_ARENA_KB=256` (512 before Beta 6),
 `SOTC_GUEST_COLD_MB=2500`, `SOTC_GUEST_COLD_MODE=pageout`, from Beta 3 `SOTC_TEX_CAP=1`, from Beta 4 `SOTC_ALLOC_PACE_MB=900`,
-from Beta 5 `SOTC_LOAD_RESERVE_MB=768`. Any one can be overridden in extra env.
+from Beta 5 `SOTC_LOAD_RESERVE_MB=768`, from Beta 7 `SOTC_ALLOC_PACE_LOAD=1`. Any one can be overridden in extra env.
 
-## Beta 6 — 0.79.1-rp6.6 (27/12/2026) — in testing
+## Beta 7 — 0.79.1-rp6.7 (27/12/2026) — in testing
+
+Built from `f410526`.
+
+**Changed: new GPU memory is also paced during loads and memory stalls (`SOTC_ALLOC_PACE_LOAD=1`,
+low-memory profile).**
+- Why: the kills at loads are memory stalls with 1.4 GB "free", so the 900 MiB limit of Beta 4's
+  pacing never triggered (see Beta 6's measurements).
+- What: whatever the free memory, new arenas and textures go at about 100 MiB/s (1) for 15 s after a
+  progress save is opened or the game logs "starting game", and (2) while tasks waited for memory
+  at least 20% of the last ~100 ms (`/proc/pressure/memory`, which the app can read). An area change
+  with no load signal is covered only by (2).
+- Can't block a load: it only sleeps, 20 ms at a time, at most 800 ms in a second after a load
+  signal (at most 12 s in all) and 500 ms in a stall. A burst faster than that still gets through.
+- Possible cost: longer loads, and lower FPS while memory stalls.
+- Tuning: `SOTC_ALLOC_PACE_LOAD_RATE_MB` (100), `SOTC_ALLOC_PACE_LOAD_MAX_MS` (800). Beta 4's
+  `SOTC_ALLOC_PACE_MB=0` turns all pacing off.
+- Log: the `SOTC ALLOC PACE` lines now end in `stall N%` and `, loading`; at startup `memory stalls
+  readable`.
+- Measured: only the pacing code on a PC, 400 MiB in small pieces: 1.8 s without, 4.0 s with a load
+  signal. Not on the RP6 yet.
+
+**Fixed: Android bars over the game on the first launch.** They covered the bottom of the game and
+the stats at the top until a close and relaunch. The game screen never hid them itself; now it does
+at the start, on focus, and whenever they come back (`SotcActivity.java`). Not checked on the RP6.
+
+## Beta 6 — 0.79.1-rp6.6 (27/12/2026)
 
 Built from `3a80a7a`.
 
@@ -52,7 +80,18 @@ Built from `3a80a7a`.
   counted textures; this shows what it is.
 - Check in the log: `pages of 256 MiB` at startup (the unit in that line is wrong, it is KiB), and
   the `SOTC ARENA FILL` lines.
-- Measured: not yet.
+- Measured (27/12, two launches recorded over USB, after three memory kills and a self-crash that
+  weren't):
+  - One was killed loading the save, at 52 s, with 1.4 GB free. Android's reason was "device is not
+    responding" (memory stall), not low free memory. The stall peaked at 96%.
+  - The other ran 20 min through a colossus with no memory kill, then crashed while shutting down
+    after the user backed out (open). Its load stalled up to 61%.
+  - Both loads took 300-400 MB of new GPU memory in under two seconds. Pacing never acted: it only
+    looked at total free memory.
+  - Likely cause, not fully proven: the RAM is in two zones of ~7 and ~4 GB, and GPU and kernel
+    memory normally fit only the first. Before the load that survived, that zone had 63 MB free
+    and the other 1.4 GB.
+  - After the first two minutes: 15-19 FPS, GPU ~90% busy at 680 MHz, no CPU thread near its limit.
 
 ## Beta 5 — 0.79.1-rp6.5 (27/12/2026)
 
