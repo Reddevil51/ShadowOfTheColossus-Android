@@ -29,13 +29,33 @@ branch `rp6`. Upstream base: `682117c`.
 | 256 KiB arena pages | Beta 6 | `BB_NONSPARSE_ARENA_KB=512` | `3a80a7a` |
 | GPU memory also paced during loads and memory stalls | Beta 7 | `SOTC_ALLOC_PACE_LOAD=0` | `50db522` |
 | Android bars hidden whenever they come back | Beta 7 | — | `f410526` |
+| Final error written to the log before exit | Beta 8 | — (log only) | `b13e1a0` |
 
 Low-memory profile values: `SOTC_EVICT_FREE_MB=2048`, `SOTC_PIPELINE_WORKERS=2`,
 `SOTC_ARENA_COMPACT_PCT=50`, `SOTC_GPU_HARD_CAP_MB=3200`, `BB_NONSPARSE_ARENA_KB=256` (512 before Beta 6),
 `SOTC_GUEST_COLD_MB=2500`, `SOTC_GUEST_COLD_MODE=pageout`, from Beta 3 `SOTC_TEX_CAP=1`, from Beta 4 `SOTC_ALLOC_PACE_MB=900`,
 from Beta 5 `SOTC_LOAD_RESERVE_MB=768`, from Beta 7 `SOTC_ALLOC_PACE_LOAD=1`. Any one can be overridden in extra env.
 
-## Beta 7 — 0.79.1-rp6.7 (27/12/2026) — in testing
+## Beta 8 — 0.79.1-rp6.8 (27/12/2026) — in testing, diagnostic
+
+Built from `b13e1a0`. No fix for the cutscene crash: its cause isn't known yet.
+
+**Added: the final error is written to `last_run.log` before the game exits.**
+- Why: the game's messages go through a pipe that another thread copies to the log. On a fatal error
+  the process ended right after writing the message, so the last lines could be lost with the pipe.
+- What leads to exit code 23, from the code: (1) any failed check in the GPU library, which includes
+  a lost graphics device, a refused memory allocation and other Vulkan errors; (2) a debug exception
+  raised by the game itself.
+- What: on both paths the game now waits until the log is written and synced to disk (normally
+  instant, about 3 s at most), then exits as before. `main.cpp`, `assert.cpp`, `runtime_kernel.c`.
+- What to look for at the end of the log: `<Critical> file:line function: Assertion Failed!` with
+  the reason, then `STOP: thread '...', exit code 23`. A lost graphics device shows as `Vulkan device
+  lost`, `Device lost during ...` or `ErrorDeviceLost`; the driver has no `VK_EXT_device_fault`, so
+  it can't say why it was lost. The game's own exception shows as `STOP: guest raised debug exception`.
+- A crash by signal (SIGSEGV) or a kill by Android doesn't go through here.
+- Measured: not yet.
+
+## Beta 7 — 0.79.1-rp6.7 (27/12/2026)
 
 Built from `f410526`.
 
@@ -55,11 +75,17 @@ low-memory profile).**
 - Log: the `SOTC ALLOC PACE` lines now end in `stall N%` and `, loading`; at startup `memory stalls
   readable`.
 - Measured: only the pacing code on a PC, 400 MiB in small pieces: 1.8 s without, 4.0 s with a load
-  signal. Not on the RP6 yet.
+  signal.
+- Measured on the RP6 (27/12): 3 of 3 loads got through. The log of the third shows the pacing
+  acting (the first two logs were overwritten).
+- **Open: crash in the intro cutscene of colossus 4**, ~6 min into the third run. Not a memory kill:
+  the app ended itself with exit code 23 about two seconds after the picture froze, 1.37 GB free
+  ~5 s before, no memory stall. The log doesn't name the error (see Beta 8).
+- Open: the crash on closing the game happened again on the first two runs.
 
 **Fixed: Android bars over the game on the first launch.** They covered the bottom of the game and
 the stats at the top until a close and relaunch. The game screen never hid them itself; now it does
-at the start, on focus, and whenever they come back (`SotcActivity.java`). Not checked on the RP6.
+at the start, on focus, and whenever they come back (`SotcActivity.java`). Confirmed on the RP6 by the user (27/12).
 
 ## Beta 6 — 0.79.1-rp6.6 (27/12/2026)
 

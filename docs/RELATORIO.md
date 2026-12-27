@@ -4,6 +4,12 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 27/12/2026 — fork RP6, Beta 8 (`b13e1a0`), diagnóstico
+
+Beta 7: 3 de 3 carregamentos sem queda; barras do Android corrigidas. Nova queda na cena de entrada do
+4º colosso, código de saída 23, sem falta de memória e sem o erro no log. Feito: o erro final chega ao
+`last_run.log` antes da saída. Falta testar no aparelho. Detalhes: `CHANGELOG-RP6.md`.
+
 ## 27/12/2026 — fork RP6, Beta 7 (`f410526`)
 
 Beta 6 gravado por USB: uma queda no carregamento com 1,4 GB livres (motivo do Android: "device is
