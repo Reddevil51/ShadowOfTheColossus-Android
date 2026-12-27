@@ -62,6 +62,18 @@ Built from `f73981d`.
     user). Pacing acted in 63 seconds; lowest free 218 MiB (paced 56 ms that second); textures
     freed over the cap 21 times; GPU 2.7–4.0 GB; FPS 21.6 average over 43 minutes.
 
+**Tested setting, didn't help: `SOTC_PC_MEMORY=0` (27/12, one run, Beta 4, no new build).**
+- Why: turn off the memory sharing with the GPU, so that the game's memory could go to swap (see
+  Beta 2).
+- Result: fresh game, crashed at the first load, 60 s in, before it was playable. The setting was
+  on (the log has no `SOTC PC memory: ... imported on use` line).
+- Crash screen: game RSS 3.95 GB, **game swap still 0.00 GB**, GPU 3.12 GB, device free 1.75 GB,
+  swap free 6.14 GB.
+- Log: two guest cold pageouts ran (2387 and 2009 MiB free), the GPU hard cap triggered at
+  3205 MiB, and pacing never acted.
+- One run: it shows that the setting doesn't prevent the first-load crash, not that it causes it.
+  Leave it out of extra env.
+
 **Beta 3 result (20/12, one run, Beta 3 + `SOTC_ARENA_COMPACT_PCT=65` tried after):** the texture
 cap worked (up to ~2,100 textures, ~1 GB, freed per episode) but GPU memory still reached 4.0–4.3
 GB: arenas grew 1.37 → 1.88 GB in the last 90 s while the old eviction retired 1.3 GB of them
