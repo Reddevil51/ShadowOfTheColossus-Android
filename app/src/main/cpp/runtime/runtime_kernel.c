@@ -185,15 +185,20 @@ static ABI int64_t posix_time(int64_t *out) { int64_t t=(int64_t)time(NULL); if 
 static ABI int32_t get_pagesize(void) { return PAGE; }
 static ABI int32_t get_pid(void) { return 1000; }
 static ABI int32_t yield(void) { sched_yield(); return 0; }
+/* rp6 beta 8: waits until the log is on disk (main.cpp). */
+void sotc_log_drain(void) __attribute__((weak));
 static ABI __attribute__((noreturn)) void hard_exit(int status) {
     printf("Runtime: guest requested _exit(%d)\n",status);
     runtime_report();
     fflush(stdout);
+    if (sotc_log_drain) sotc_log_drain();
     _exit(status);
 }
 static ABI __attribute__((noreturn)) void raise_exception(uint32_t code,uint64_t argument) {
     fprintf(stderr,"STOP: guest raised debug exception code=0x%x argument=0x%llx\n",code,(unsigned long long)argument);
     runtime_report();
+    fflush(stdout);
+    if (sotc_log_drain) sotc_log_drain();
     exit(23);
 }
 static ABI int32_t print_backtrace(void) {

@@ -5,6 +5,7 @@
 //  - a Vulkan swapchain clears the screen; gamepad buttons and sticks change the color;
 //  - a report of the driver's features/extensions vs. what shadPS4 needs is written to
 //    /sdcard/Android/data/io.github.ajncsystem.sotc/files/m0-report.txt and to logcat (tag SotC).
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -12,6 +13,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include <poll.h>
 #include <pthread.h>
 #include <sys/stat.h>
 #include <jni.h>
@@ -93,6 +95,13 @@ void LogLines(const std::string& text) {
 // user/last_run.log (the launcher's "last session" report; logcat's ring buffer is small).
 FILE* g_run_log = nullptr;
 
+// rp6 beta 8: the runtime's messages go through a pipe that StdioPump empties, so a message written
+// right before the process ends was lost with the pipe. sotc_log_drain() writes a marker line and
+// waits (2 s at most) until the pump has read everything up to it, then syncs the file to disk.
+constexpr char kDrainMarker[] = "SOTC LOG DRAIN";
+std::atomic<unsigned> g_drains_seen{0};
+std::atomic<bool> g_pump_running{false};
+
 void* StdioPump(void* arg) {
     const int fd = static_cast<int>(reinterpret_cast<intptr_t>(arg));
     char buf[2048];
@@ -103,11 +112,17 @@ void* StdioPump(void* arg) {
         pending.append(buf, static_cast<size_t>(n));
         size_t nl;
         while ((nl = pending.find('\n')) != std::string::npos) {
-            __android_log_print(ANDROID_LOG_INFO, "SotC-RT", "%.*s", static_cast<int>(nl), pending.data());
+            if (pending.compare(0, nl, kDrainMarker) == 0) {
+                if (g_run_log) fsync(fileno(g_run_log));
+                pending.erase(0, nl + 1);
+                g_drains_seen.fetch_add(1);
+                continue;
+            }
             if (g_run_log) {
                 fwrite(pending.data(), 1, nl + 1, g_run_log);
                 fflush(g_run_log);
             }
+            __android_log_print(ANDROID_LOG_INFO, "SotC-RT", "%.*s", static_cast<int>(nl), pending.data());
             pending.erase(0, nl + 1);
         }
     }
@@ -129,8 +144,25 @@ void RedirectStdio(const std::string& log_path) {
     if (pthread_create(&t, nullptr, StdioPump, reinterpret_cast<void*>(static_cast<intptr_t>(fds[0]))) == 0) {
         pthread_setname_np(t, "stdio-logcat");
         pthread_detach(t);
+        g_pump_running.store(true);
     }
 }
+
+}  // namespace
+
+/// Called right before the process ends on a fatal error (gpu/shim/common/assert.cpp, runtime).
+extern "C" void sotc_log_drain(void) {
+    if (!g_pump_running.load()) return;
+    const unsigned before = g_drains_seen.load();
+    // The leading line break ends a line another thread may have left open.
+    std::string marker = std::string("\n") + kDrainMarker + "\n";
+    pollfd p{STDERR_FILENO, POLLOUT, 0};
+    if (poll(&p, 1, 1000) <= 0) return;  // the pump is stuck: don't hang here too
+    if (write(STDERR_FILENO, marker.data(), marker.size()) < 0) return;
+    for (int i = 0; i < 200 && g_drains_seen.load() == before; ++i) usleep(10000);
+}
+
+namespace {
 
 // The game runs on its own host thread: FEX compiles on the caller's stack, and the guest main
 // thread blocks for the life of the game.
